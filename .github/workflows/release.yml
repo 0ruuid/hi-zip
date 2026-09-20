@@ -1,0 +1,176 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to build, for example v0.9.7"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-15
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      SIGNING_MODE: ${{ vars.HIZIP_RELEASE_SIGNING_MODE || 'adhoc' }}
+    steps:
+      - name: Select release tag
+        id: version
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Release tag must use the vX.Y.Z format: $RELEASE_TAG" >&2
+            exit 1
+          fi
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.version.outputs.tag }}
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "16.4"
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Install DMG tooling
+        run: brew install create-dmg
+
+      - name: Verify release version
+        run: bash Scripts/check-release-version.sh "${{ steps.version.outputs.version }}"
+
+      - name: Validate signing configuration
+        if: env.SIGNING_MODE == 'developer-id'
+        env:
+          DEVELOPER_ID_APPLICATION: ${{ secrets.DEVELOPER_ID_APPLICATION }}
+          DEVELOPER_ID_APPLICATION_P12_BASE64: ${{ secrets.DEVELOPER_ID_APPLICATION_P12_BASE64 }}
+          DEVELOPER_ID_APPLICATION_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_APPLICATION_P12_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for variable in DEVELOPER_ID_APPLICATION DEVELOPER_ID_APPLICATION_P12_BASE64 DEVELOPER_ID_APPLICATION_P12_PASSWORD APPLE_ID APPLE_TEAM_ID APPLE_APP_PASSWORD; do
+            if [[ -z "${!variable}" ]]; then
+              echo "Missing required signing secret or variable: $variable" >&2
+              exit 1
+            fi
+          done
+
+      - name: Import Developer ID certificate
+        if: env.SIGNING_MODE == 'developer-id'
+        uses: apple-actions/import-codesign-certs@v3
+        with:
+          p12-file-base64: ${{ secrets.DEVELOPER_ID_APPLICATION_P12_BASE64 }}
+          p12-password: ${{ secrets.DEVELOPER_ID_APPLICATION_P12_PASSWORD }}
+
+      - name: Build DMG
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+          DEVELOPER_ID_APPLICATION: ${{ secrets.DEVELOPER_ID_APPLICATION }}
+        run: ./Scripts/build-dmg.sh "${{ steps.version.outputs.version }}"
+
+      - name: Validate and checksum artifact
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          dmg_path="dist/HiZip-${VERSION}.dmg"
+          app_path="build/HiZip.app"
+          test -f "$dmg_path"
+          test -d "$app_path"
+          hdiutil imageinfo "$dmg_path" >/dev/null
+          built_version=$(/usr/libexec/PlistBuddy -c "Print:CFBundleShortVersionString" "$app_path/Contents/Info.plist")
+          test "$built_version" = "$VERSION"
+          if [[ "$SIGNING_MODE" == "developer-id" ]]; then
+            codesign --verify --deep --strict "$app_path"
+          fi
+
+      - name: Notarize DMG
+        if: env.SIGNING_MODE == 'developer-id'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          dmg_path="dist/HiZip-${VERSION}.dmg"
+          xcrun notarytool submit "$dmg_path" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+          xcrun stapler staple "$dmg_path"
+          xcrun stapler validate "$dmg_path"
+          spctl --assess --type open --context context:primary-signature "$dmg_path"
+
+      - name: Create checksum
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: shasum -a 256 "dist/HiZip-${VERSION}.dmg" > "dist/HiZip-${VERSION}.dmg.sha256"
+
+      - name: Extract bilingual release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          extract_notes() {
+            local changelog_path="$1"
+            awk -v version="$VERSION" '
+              index($0, "## [" version "]") == 1 { found=1; next }
+              found && /^## / { exit }
+              found { print }
+              END { if (!found) exit 1 }
+            ' "$changelog_path"
+          }
+          extract_notes CHANGELOG.md > "$RUNNER_TEMP/hizip-release-cn.md"
+          extract_notes CHANGELOG.en.md > "$RUNNER_TEMP/hizip-release-en.md"
+          {
+            echo "## 中文"
+            cat "$RUNNER_TEMP/hizip-release-cn.md"
+            echo
+            echo "## English"
+            cat "$RUNNER_TEMP/hizip-release-en.md"
+          } > "$RUNNER_TEMP/hizip-release-notes.md"
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HiZip-${{ steps.version.outputs.version }}
+          path: |
+            dist/HiZip-${{ steps.version.outputs.version }}.dmg
+            dist/HiZip-${{ steps.version.outputs.version }}.dmg.sha256
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "$RELEASE_TAG" \
+            --verify-tag \
+            --title "HiZip ${VERSION}" \
+            --notes-file "$RUNNER_TEMP/hizip-release-notes.md" \
+            "dist/HiZip-${VERSION}.dmg" \
+            "dist/HiZip-${VERSION}.dmg.sha256"

@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="360" viewBox="0 0 1200 360"
+     role="img" aria-labelledby="title desc">
+  <title id="title">HiZip</title>
+  <desc id="desc">HiZip 是一款 macOS 压缩包工具：不解压即可浏览目录树、预览文件，右侧为简化的应用浏览界面。</desc>
+
+  <defs>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FF5A4E"/>
+      <stop offset="0.5" stop-color="#E84AA0"/>
+      <stop offset="1" stop-color="#9B5DE5"/>
+    </linearGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1E1520"/>
+      <stop offset="1" stop-color="#181118"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="360" rx="26" fill="url(#bg)"/>
+
+  <g id="title-block" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif">
+    <text x="64" y="92" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
+          font-size="17" letter-spacing="3" fill="#A58FA8">MACOS 压缩工具</text>
+    <text x="62" y="168" font-size="68" font-weight="700" fill="#F8F2EC">HiZip</text>
+    <text x="64" y="216" font-size="26" fill="#E9DEE7">不解压，直接浏览压缩包。</text>
+    <text x="64" y="252" font-size="19" fill="#9B8B9D">zip / tar / gz / bz2 · Quick Look 预览 · AES-256 加密压缩</text>
+    <text x="64" y="304" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
+          font-size="16" fill="#7E6F80">SwiftUI · libarchive · macOS 14+</text>
+  </g>
+
+  <g id="zipper-motif" fill="#3D2E40">
+    <rect x="592" y="64"  width="7" height="12" rx="3.5"/>
+    <rect x="603" y="86"  width="7" height="12" rx="3.5"/>
+    <rect x="592" y="108" width="7" height="12" rx="3.5"/>
+    <rect x="603" y="130" width="7" height="12" rx="3.5"/>
+    <rect x="592" y="152" width="7" height="12" rx="3.5"/>
+    <rect x="603" y="174" width="7" height="12" rx="3.5"/>
+    <rect x="592" y="196" width="7" height="12" rx="3.5"/>
+    <rect x="603" y="218" width="7" height="12" rx="3.5"/>
+    <rect x="592" y="240" width="7" height="12" rx="3.5"/>
+    <rect x="603" y="262" width="7" height="12" rx="3.5"/>
+    <rect x="592" y="284" width="7" height="12" rx="3.5"/>
+    <g id="zipper-pull" transform="translate(598 176)">
+      <rect x="-7" y="-4" width="14" height="10" rx="5" fill="url(#brand)"/>
+      <path d="M0 6 L0 30" stroke="url(#brand)" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="0" cy="40" r="8" fill="none" stroke="url(#brand)" stroke-width="5"/>
+    </g>
+  </g>
+
+  <g id="browser-window" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif">
+    <rect x="660" y="56" width="480" height="248" rx="16" fill="#221A24" stroke="#352A38" stroke-width="1.5"/>
+
+    <circle cx="686" cy="84" r="5.5" fill="#FF5F57"/>
+    <circle cx="706" cy="84" r="5.5" fill="#FEBC2E"/>
+    <circle cx="726" cy="84" r="5.5" fill="#28C840"/>
+    <text x="746" y="90" font-size="16" fill="#CBB9CE">项目备份.zip</text>
+
+    <text x="692" y="126" font-size="14" fill="#6E5F71">名称</text>
+    <text x="1116" y="126" font-size="14" fill="#6E5F71" text-anchor="end">大小</text>
+
+    <g font-size="18">
+      <g transform="translate(0 158)">
+        <rect x="688" y="-13" width="18" height="14" rx="3" fill="#D9A7E8"/>
+        <text x="714" y="0" fill="#E9DEE7">▾ 素材/</text>
+        <text x="1116" y="0" fill="#6E5F71" text-anchor="end" font-size="17">—</text>
+      </g>
+      <g transform="translate(0 190)">
+        <rect x="714" y="-14" width="14" height="16" rx="2.5" fill="#5A4A5E"/>
+        <text x="738" y="0" fill="#CBB9CE">logo-final.sketch</text>
+        <text x="1116" y="0" fill="#8E7F91" text-anchor="end" font-size="17">3.4 MB</text>
+      </g>
+      <g transform="translate(0 222)">
+        <rect x="714" y="-14" width="14" height="16" rx="2.5" fill="#5A4A5E"/>
+        <g transform="translate(738 -12)" fill="none" stroke="#F5E7C8" stroke-width="2.4">
+          <path d="M3 5 V3.5 a3.5 3.5 0 0 1 7 0 V5"/>
+          <rect x="0" y="5" width="13" height="10" rx="2.5" fill="#F5E7C8" stroke="none"/>
+        </g>
+        <text x="760" y="0" fill="#F5E7C8">合同扫描.pdf</text>
+        <text x="1116" y="0" fill="#8E7F91" text-anchor="end" font-size="17">12.8 MB</text>
+      </g>
+      <g transform="translate(0 254)">
+        <rect x="676" y="-19" width="448" height="28" rx="7" fill="#FF5A4E" opacity="0.14"/>
+        <rect x="688" y="-14" width="14" height="16" rx="2.5" fill="#5A4A5E"/>
+        <text x="712" y="0" fill="#F8F2EC">IMG_2049.HEIC</text>
+        <text x="1116" y="0" fill="#CBB9CE" text-anchor="end" font-size="17">4.2 MB</text>
+      </g>
+      <g transform="translate(0 286)">
+        <rect x="688" y="-14" width="14" height="16" rx="2.5" fill="#5A4A5E"/>
+        <text x="712" y="0" fill="#CBB9CE">README.md</text>
+        <text x="1116" y="0" fill="#8E7F91" text-anchor="end" font-size="17">6 KB</text>
+      </g>
+    </g>
+  </g>
+</svg>
