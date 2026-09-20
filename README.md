@@ -1,37 +1,37 @@
 <p align="center">
-  <img src="./assets/readme/hero2.svg" width="100%" alt="HiZip —— macOS 压缩包工具：不解压，直接浏览压缩包内容">
+  <img src="./assets/readme/hero.svg" width="100%" alt="HiZip —— macOS archive tool: browse archive contents without extracting">
 </p>
 
 <p align="center">
-  <a href="./README.en.md">English</a> · <strong>简体中文</strong>
+  <strong>English</strong> · <a href="./README.zh-CN.md">简体中文</a>
 </p>
 
-## 简介
+## About
 
-HiZip 是一款 macOS 压缩包工具，支持浏览、预览、解压和创建压缩包。
+HiZip is a macOS archive utility for browsing, previewing, extracting, and creating archives.
 
-## 下载
+## Download
 
-[下载最新 DMG](https://github.com/0ruuid/hi-zip/releases/latest) · [查看所有 Release](https://github.com/0ruuid/hi-zip/releases)
+[Download the latest DMG](https://github.com/0ruuid/hi-zip/releases/latest) · [Browse all Releases](https://github.com/0ruuid/hi-zip/releases)
 
-HiZip 目前提供 macOS 14 或更高版本的 DMG。未签名版本首次打开时，请在 Finder 中右键点击应用并选择“打开”；如果仍被 Gatekeeper 拦截，可在“系统设置 → 隐私与安全性”中确认打开。也可以执行：
+HiZip currently provides a DMG for macOS 14 or later. The unsigned build may be blocked by Gatekeeper on first launch. In Finder, right-click the app and choose “Open”; if needed, confirm it under “System Settings → Privacy & Security”. You can also run:
 
 ```bash
 xattr -d com.apple.quarantine /Applications/HiZip.app
 ```
 
-## 功能
+## Features
 
-- **免解压浏览**：打开压缩包即可像访达一样浏览内容，无需先解压
-- **快速预览**：选中文件即可预览，也可以按空格键快速查看
-- **按需解压**：解压全部内容或只选择需要的文件，也可以直接拖出
-- **创建压缩包**：拖入文件即可创建压缩包，支持整理内容和设置密码
-- **便捷操作**：支持在访达中右键压缩与解压，并提供多语言和常用设置
+- **Browse without extracting**: Open an archive and browse its contents like Finder—no need to extract it first.
+- **Quick preview**: Select a file to preview it, or press Space for a quick look.
+- **Extract what you need**: Extract everything or just selected files, or drag files out directly.
+- **Create archives**: Drag in files to create an archive, organize its contents, and add a password.
+- **Convenient workflow**: Compress and extract from Finder’s right-click menu, with multiple languages and common settings.
 
-## 展示
+## Showcase
 
 <details>
-<summary>点击展开图片</summary>
+<summary>Expand screenshots</summary>
 
 ![1](./assets/readme/app/1.png)
 ![2](./assets/readme/app/2.png)
@@ -41,49 +41,49 @@ xattr -d com.apple.quarantine /Applications/HiZip.app
 
 </details>
 
-## 支持格式
+## Supported Formats
 
-| 操作        | 格式                                                                    |
-| ----------- | ----------------------------------------------------------------------- |
-| 浏览 / 解压 | zip、7z、rar / RAR 5（含密码保护）、tar、gz、bz2、xz、tgz、tbz2、tar.xz |
-| 创建        | zip（可选 AES-256 加密）、7z、tar、tar.gz、tar.bz2、tar.xz              |
+| Operation        | Formats                                                             |
+| ---------------- | ------------------------------------------------------------------- |
+| Browse / Extract | zip, 7z, rar / RAR 5 (including password-protected archives), tar, gz, bz2, xz, tgz, tbz2, tar.xz |
+| Create           | zip (optional AES-256 encryption), 7z, tar, tar.gz, tar.bz2, tar.xz |
 
-## 系统要求
+## System Requirements
 
-macOS 14 或更高版本
+macOS 14 or later
 
-## 开发
+## Development
 
-需要 Xcode 16.4 或更高版本。直接构建 App：
+Xcode 16.4 or later is required. Build the app directly with:
 
 ```bash
 xcodebuild -project HiZip.xcodeproj -scheme HiZip -configuration Debug -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
 ```
 
-构建本地 DMG（版本号必须使用 `X.Y.Z` 格式）：
+Build a local DMG (the version must use the `X.Y.Z` format):
 
 ```bash
-./Scripts/build-dmg.sh 0.9.7
+./Scripts/build-dmg.sh 0.9.8
 ```
 
-发布流程由 `.github/workflows/release.yml` 驱动。推送形如 `v0.9.7` 的 tag 后，Actions 会校验项目版本和双语更新日志，构建 DMG 并创建 GitHub Release。
+Releases are driven by `.github/workflows/release.yml`. Pushing a tag such as `v0.9.8` validates the project version and bilingual changelogs, builds the DMG, and creates a GitHub Release.
 
-## 安装提示
+## Installation Note
 
-HiZip 目前未使用 Apple Developer ID 签名或公证。首次打开时如被 macOS 拦截，请在 Finder 中右键点击 HiZip，选择“打开”，再按系统提示确认即可。
+HiZip is currently distributed without Apple Developer ID signing or notarization. If macOS blocks the first launch, right-click HiZip in Finder, choose “Open”, and confirm the system prompt.
 
-## 架构
+## Architecture
 
-- `HiZip/Core/ArchiveEngine.swift`：基于 libarchive 的归档读写核心；RAR / RAR 5 由内置 XADMaster helper 处理。
-- `HiZip/Core/ArchiveService.swift`：统一归档、临时解压和预览文件服务边界。
-- `HiZip/Core/ArchivePath.swift`：安全路径规范化、选择去重和拖出路径计算。
-- `HiZip/Models/AppState.swift` 与 `HiZip/Views/`：主线程 UI 状态和界面编排。
-- `HiZipTests/`：格式识别、路径处理和归档读写测试。
+- `HiZip/Core/ArchiveEngine.swift`: libarchive-based archive I/O core; bundled XADMaster helpers handle RAR / RAR 5.
+- `HiZip/Core/ArchiveService.swift`: service boundary for archive operations, temporary extraction, and previews.
+- `HiZip/Core/ArchivePath.swift`: safe path normalization, selection deduplication, and drag-out path calculation.
+- `HiZip/Models/AppState.swift` and `HiZip/Views/`: main-thread UI state and presentation orchestration.
+- `HiZipTests/`: format detection, path handling, and archive I/O tests.
 
-## 许可证
+## License
 
-HiZip 使用 Apache License 2.0 开源。libarchive、XADMaster 和 UniversalDetector 的许可说明见 [`THIRD-PARTY-NOTICES.md`](./THIRD-PARTY-NOTICES.md)。
+HiZip is released under the Apache License 2.0. License notices for libarchive, XADMaster, and UniversalDetector are documented in [`THIRD-PARTY-NOTICES.md`](./THIRD-PARTY-NOTICES.md).
 
-## 反馈
+## Feedback
 
-[提交 Issue](../../issues)
+[Submit an Issue](../../issues)

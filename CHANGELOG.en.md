@@ -4,8 +4,11 @@ All notable changes to HiZip are documented in this file.
 
 ## [Unreleased]
 
+## [0.9.8] - 2026-09-20
+
 - Added an XADMaster backend for encrypted RAR / RAR 5 browsing, previews, and extraction.
 - Fixed the misleading “incorrect password” message for unsupported encryption errors.
+- Made English the default GitHub homepage and added a dedicated Simplified Chinese page.
 
 ## [0.9.7] - 2026-09-07
 
