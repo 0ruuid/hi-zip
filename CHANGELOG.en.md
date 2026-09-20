@@ -4,6 +4,9 @@ All notable changes to HiZip are documented in this file.
 
 ## [Unreleased]
 
+- Added an XADMaster backend for encrypted RAR / RAR 5 browsing, previews, and extraction.
+- Fixed the misleading “incorrect password” message for unsupported encryption errors.
+
 ## [0.9.7] - 2026-09-07
 
 - Added the Apache-2.0 license and third-party dependency notices.

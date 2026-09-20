@@ -38,7 +38,12 @@ struct CompressionFilter {
 }
 
 actor ArchiveEngine {
+    private let rarTool = RarArchiveTool()
+
     func listContents(of url: URL, password: String? = nil, includeHidden: Bool = true) throws -> [ArchiveItem] {
+        if ArchiveFormat.matching(url: url) == .rar {
+            return try rarTool.listContents(of: url, password: password, includeHidden: includeHidden)
+        }
         guard let archive = try openArchive(url, password: password) else { throw HiZipError.cannotCreate }
         defer { archive_read_free(archive) }
 
@@ -69,6 +74,18 @@ actor ArchiveEngine {
 
     @discardableResult
     func extract(_ archiveURL: URL, matching paths: [String]?, to destination: URL, password: String? = nil, progress: Progress? = nil, skipJunkFiles: Bool = true, replaceTopLevelNames: Set<String> = [], flattenSelectedPaths: Bool = false) throws -> Int {
+        if ArchiveFormat.matching(url: archiveURL) == .rar {
+            return try rarTool.extract(
+                archiveURL,
+                matching: paths,
+                to: destination,
+                password: password,
+                progress: progress,
+                skipJunkFiles: skipJunkFiles,
+                replaceTopLevelNames: replaceTopLevelNames,
+                flattenSelectedPaths: flattenSelectedPaths
+            )
+        }
         guard let archive = try openArchive(archiveURL, password: password) else { throw HiZipError.cannotCreate }
         defer { archive_read_free(archive) }
 
@@ -370,7 +387,10 @@ actor ArchiveEngine {
     private func readFailure(_ archive: OpaquePointer?, hasPassword: Bool) -> HiZipError {
         let message = errorString(archive)
         let lower = message.lowercased()
-        if lower.contains("passphrase") || lower.contains("encrypt") {
+        if lower.contains("encryption") && lower.contains("not supported") {
+            return .readFailed(message)
+        }
+        if lower.contains("passphrase") || lower.contains("password") {
             return hasPassword ? .passwordIncorrect : .passwordRequired
         }
         return .readFailed(message)

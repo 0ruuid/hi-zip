@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./assets/readme/hero.svg" width="100%" alt="HiZip —— macOS 压缩包工具：不解压，直接浏览压缩包内容">
+  <img src="./assets/readme/hero2.svg" width="100%" alt="HiZip —— macOS 压缩包工具：不解压，直接浏览压缩包内容">
 </p>
 
 <p align="center">
@@ -43,10 +43,10 @@ xattr -d com.apple.quarantine /Applications/HiZip.app
 
 ## 支持格式
 
-| 操作        | 格式                                                       |
-| ----------- | ---------------------------------------------------------- |
-| 浏览 / 解压 | zip、7z、rar、tar、gz、bz2、xz、tgz、tbz2、tar.xz          |
-| 创建        | zip（可选 AES-256 加密）、7z、tar、tar.gz、tar.bz2、tar.xz |
+| 操作        | 格式                                                                    |
+| ----------- | ----------------------------------------------------------------------- |
+| 浏览 / 解压 | zip、7z、rar / RAR 5（含密码保护）、tar、gz、bz2、xz、tgz、tbz2、tar.xz |
+| 创建        | zip（可选 AES-256 加密）、7z、tar、tar.gz、tar.bz2、tar.xz              |
 
 ## 系统要求
 
@@ -74,7 +74,7 @@ HiZip 目前未使用 Apple Developer ID 签名或公证。首次打开时如被
 
 ## 架构
 
-- `HiZip/Core/ArchiveEngine.swift`：基于 libarchive 的归档读写核心。
+- `HiZip/Core/ArchiveEngine.swift`：基于 libarchive 的归档读写核心；RAR / RAR 5 由内置 XADMaster helper 处理。
 - `HiZip/Core/ArchiveService.swift`：统一归档、临时解压和预览文件服务边界。
 - `HiZip/Core/ArchivePath.swift`：安全路径规范化、选择去重和拖出路径计算。
 - `HiZip/Models/AppState.swift` 与 `HiZip/Views/`：主线程 UI 状态和界面编排。
@@ -82,7 +82,7 @@ HiZip 目前未使用 Apple Developer ID 签名或公证。首次打开时如被
 
 ## 许可证
 
-HiZip 使用 Apache License 2.0 开源。项目内的 libarchive 头文件及其许可说明见 [`THIRD-PARTY-NOTICES.md`](./THIRD-PARTY-NOTICES.md)。
+HiZip 使用 Apache License 2.0 开源。libarchive、XADMaster 和 UniversalDetector 的许可说明见 [`THIRD-PARTY-NOTICES.md`](./THIRD-PARTY-NOTICES.md)。
 
 ## 反馈
 

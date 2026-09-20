@@ -45,7 +45,7 @@ xattr -d com.apple.quarantine /Applications/HiZip.app
 
 | Operation        | Formats                                                             |
 | ---------------- | ------------------------------------------------------------------- |
-| Browse / Extract | zip, 7z, rar, tar, gz, bz2, xz, tgz, tbz2, tar.xz                   |
+| Browse / Extract | zip, 7z, rar / RAR 5 (including password-protected archives), tar, gz, bz2, xz, tgz, tbz2, tar.xz |
 | Create           | zip (optional AES-256 encryption), 7z, tar, tar.gz, tar.bz2, tar.xz |
 
 ## System Requirements
@@ -74,7 +74,7 @@ HiZip is currently distributed without Apple Developer ID signing or notarizatio
 
 ## Architecture
 
-- `HiZip/Core/ArchiveEngine.swift`: libarchive-based archive I/O core.
+- `HiZip/Core/ArchiveEngine.swift`: libarchive-based archive I/O core; bundled XADMaster helpers handle RAR / RAR 5.
 - `HiZip/Core/ArchiveService.swift`: service boundary for archive operations, temporary extraction, and previews.
 - `HiZip/Core/ArchivePath.swift`: safe path normalization, selection deduplication, and drag-out path calculation.
 - `HiZip/Models/AppState.swift` and `HiZip/Views/`: main-thread UI state and presentation orchestration.
@@ -82,7 +82,7 @@ HiZip is currently distributed without Apple Developer ID signing or notarizatio
 
 ## License
 
-HiZip is released under the Apache License 2.0. The bundled libarchive headers and their license information are documented in [`THIRD-PARTY-NOTICES.md`](./THIRD-PARTY-NOTICES.md).
+HiZip is released under the Apache License 2.0. License notices for libarchive, XADMaster, and UniversalDetector are documented in [`THIRD-PARTY-NOTICES.md`](./THIRD-PARTY-NOTICES.md).
 
 ## Feedback
 

@@ -4,6 +4,7 @@ enum ArchiveTemporaryPurpose: String, CaseIterable {
     case preview = "HiZip-Preview"
     case open = "HiZip-Open"
     case promise = "HiZip-Promise"
+    case rar = "HiZip-RAR"
 }
 
 struct TemporaryExtraction {
