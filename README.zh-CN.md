@@ -30,14 +30,18 @@ xattr -d com.apple.quarantine /Applications/HiZip.app
 
 ## 展示
 
-<details>
-<summary>点击展开图片</summary>
+![HiZip 浅色浏览界面：展开压缩包内的文件夹，并在右侧预览文本文件](./assets/readme/app/browser-light-zh-CN.png)
 
-![1](./assets/readme/app/1.png)
-![2](./assets/readme/app/2.png)
-![3](./assets/readme/app/3.png)
-![4](./assets/readme/app/4.jpeg)
-![5](./assets/readme/app/5.png)
+<details>
+<summary>更多截图：深色模式与创建压缩包</summary>
+
+### 浏览压缩包 · 深色模式
+
+![HiZip 深色浏览界面，显示归档文件列表与预览区](./assets/readme/app/browser-dark-zh-CN.png)
+
+### 创建压缩包
+
+![HiZip 创建压缩包界面，显示待压缩文件和归档格式选项](./assets/readme/app/create-dark-zh-CN.png)
 
 </details>
 

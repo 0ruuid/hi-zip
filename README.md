@@ -30,14 +30,18 @@ xattr -d com.apple.quarantine /Applications/HiZip.app
 
 ## Showcase
 
-<details>
-<summary>Expand screenshots</summary>
+![HiZip archive browser in light mode, with a folder expanded and a text file previewed](./assets/readme/app/browser-light.png)
 
-![1](./assets/readme/app/1.png)
-![2](./assets/readme/app/2.png)
-![3](./assets/readme/app/3.png)
-![4](./assets/readme/app/4.jpeg)
-![5](./assets/readme/app/5.png)
+<details>
+<summary>More screenshots: dark mode and archive creation</summary>
+
+### Archive Browser · Dark Mode
+
+![HiZip archive browser in dark mode with the file list and preview pane](./assets/readme/app/browser-dark.png)
+
+### Create an Archive
+
+![HiZip archive creation window showing the files to compress and the archive format selector](./assets/readme/app/create-dark.png)
 
 </details>
 
