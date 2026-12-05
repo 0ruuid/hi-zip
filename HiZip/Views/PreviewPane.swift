@@ -19,11 +19,57 @@ struct QuickLookView: NSViewRepresentable {
     }
 }
 
+// A fixed-size preview slides out without recreating the outline beside it.
+struct WorkspacePanes<Content: View, Preview: View>: View {
+    let showPreview: Bool
+    @ViewBuilder let content: () -> Content
+    @ViewBuilder let preview: () -> Preview
+
+    var body: some View {
+        HStack(spacing: 0) {
+            content()
+            HStack(spacing: 0) {
+                Divider()
+                preview()
+            }
+            .frame(width: 252)
+            .frame(width: showPreview ? 252 : 0, alignment: .leading)
+            .clipped()
+            .allowsHitTesting(showPreview)
+            .accessibilityHidden(!showPreview)
+        }
+    }
+}
+
 struct PreviewPane: View {
+    var title: String?
+    var showsSpaceHint = false
     @Environment(AppState.self) private var state
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(settings.tr("browser.preview"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if let title {
+                Text((title as NSString).lastPathComponent)
+                    .font(.callout.weight(.semibold))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(title)
+            }
+            preview
+            if showsSpaceHint && settings.quickLookWithSpace && state.previewURL != nil && !state.isPreparingPreview {
+                Text(settings.tr("browser.quick_look_space"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(12)
+    }
+
+    private var preview: some View {
         Group {
             if state.isPreparingPreview {
                 ProgressView()
@@ -36,7 +82,5 @@ struct PreviewPane: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .frame(minWidth: 220)
-        .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 360)
     }
 }

@@ -7,6 +7,12 @@ struct ArchiveDocument {
     let url: URL
     let items: [ArchiveItem]
     let allItems: [ArchiveItem]
+    let revision: ArchiveRevision?
+    let hasEncryptedEntries: Bool
+
+    var isEditable: Bool {
+        revision != nil && ArchiveFormat.matching(url: url)?.supportsEditing == true && !hasEncryptedEntries
+    }
     let fileCount: Int
     let totalSize: Int64
 }
@@ -37,7 +43,8 @@ struct ComposerNode: Identifiable, Hashable {
     init(name: String, source: URL) {
         self.name = name
         self.source = source
-        self.sourceIsDirectory = (try? source.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+        let values = try? source.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+        self.sourceIsDirectory = values?.isDirectory == true && values?.isPackage != true && ArchiveItem.packageType(for: name) == nil
     }
 
     init(folder name: String) {
@@ -59,16 +66,21 @@ final class AppState {
     var document: ArchiveDocument?
     var composer: ComposerState?
     var isLoading = false
+    var isEditingArchive = false
+    var archiveEditError: String?
+    var retainedEditURL: URL?
     var errorMessage: String?
     var tasks: [ExtractionTask] = []
     var selection = Set<String>()
     var previewURL: URL?
     var isPreparingPreview = false
 
+    @ObservationIgnored private var workingCopies: [String: ArchiveWorkingCopy] = [:]
+    @ObservationIgnored private var openingWorkingCopies: Set<String> = []
+
     private let archiveService = ArchiveService()
     private var activeScopedURL: URL?
     private var previewTempDir: URL?
-    private var itemKinds: [String: Bool] = [:]
     private var itemSizes: [String: Int64] = [:]
     private var archivePassword: String?
     private var composerAccessedURLs = Set<URL>()
@@ -127,9 +139,7 @@ final class AppState {
                 return path.split(separator: "/", omittingEmptySubsequences: true).first.map(String.init)
             } ?? [])
         }
-        return Set(doc.allItems
-            .filter { !$0.path.contains("/") && !isJunkPath($0.path) }
-            .map(\.name))
+        return Set(doc.allItems.compactMap { ArchivePath.topLevelComponent(of: $0.path) }.filter { !isJunkPath($0) })
     }
 
     private func extractionSelectionCount(paths: [String]?) -> Int {
@@ -168,20 +178,17 @@ final class AppState {
     @MainActor
     private func applicationConflicts(paths: [String]?, destination: URL) -> [String] {
         guard let doc = document else { return [] }
-        let selectedItems: [ArchiveItem]
-        if let paths {
-            let items = Dictionary(uniqueKeysWithValues: doc.allItems.map { ($0.path, $0) })
-            selectedItems = normalizedSelectionPaths(paths)?.compactMap { items[$0] } ?? []
-        } else {
-            selectedItems = doc.allItems.filter { !$0.path.contains("/") }
-        }
-        let fm = FileManager.default
-        return selectedItems
-            .filter { $0.isDirectory && $0.name.lowercased().hasSuffix(".app") }
-            .filter {
-                fm.fileExists(atPath: destination.appendingPathComponent($0.name, isDirectory: true).path(percentEncoded: false))
+        let candidates = paths ?? Array(extractionRootNames(paths: nil))
+        let names = candidates.filter { path in
+            path.lowercased().hasSuffix(".app") && doc.allItems.contains { item in
+                (item.path == path && item.isDirectory) || item.path.hasPrefix(path + "/")
             }
-            .map(\.name)
+        }.map(ArchiveEditPlan.name(of:))
+        let fm = FileManager.default
+        return names
+            .filter {
+                fm.fileExists(atPath: destination.appendingPathComponent($0, isDirectory: true).path(percentEncoded: false))
+            }
     }
 
     @MainActor
@@ -257,6 +264,7 @@ final class AppState {
 
     @MainActor
     func open(url: URL) {
+        guard !isLoading, !isEditingArchive else { return }
         Task { @MainActor in
             await load(url: url)
         }
@@ -264,39 +272,29 @@ final class AppState {
 
     @MainActor
     private func load(url: URL) async {
+        guard !isLoading, !isEditingArchive else { return }
         isLoading = true
         errorMessage = nil
         archivePassword = nil
         composer = nil
         let accessing = url.startAccessingSecurityScopedResource()
         do {
+            let revision = try? ArchiveRevision(url)
             let allEntries = try await withPassword(archiveName: url.lastPathComponent) { password in
                 try await archiveService.listContents(of: url, password: password, includeHidden: true)
             }
-            let visibleEntries = AppSettings.shared.showHiddenFiles
-                ? allEntries
-                : allEntries.filter { !$0.path.split(separator: "/").contains { $0.hasPrefix(".") } }
-            let tree = ArchiveItem.buildTree(from: visibleEntries)
-            let allTree = ArchiveItem.buildTree(from: allEntries)
-            let files = visibleEntries.filter { !$0.isDirectory }
-            document = ArchiveDocument(
-                url: url,
-                items: tree,
-                allItems: allTree,
-                fileCount: files.count,
-                totalSize: files.reduce(0) { $0 + $1.size }
-            )
+            if document?.url != url || document?.revision != revision || (try? ArchiveRevision(url)) != revision {
+                stopWorkingCopies()
+            }
+            installDocument(url: url, entries: allEntries, revision: (try? ArchiveRevision(url)) == revision ? revision : nil)
             if accessing {
-                if let old = activeScopedURL, old != url {
-                    old.stopAccessingSecurityScopedResource()
-                }
+                activeScopedURL?.stopAccessingSecurityScopedResource()
                 activeScopedURL = url
             }
             selection = []
             previewURL = nil
+            QuickLookPanelController.shared.update(url: nil)
             cleanupPreviewTempDir()
-            itemKinds = Dictionary(visibleEntries.map { ($0.path, $0.isDirectory) }, uniquingKeysWith: { first, _ in first })
-            itemSizes = Dictionary(visibleEntries.map { ($0.path, $0.size) }, uniquingKeysWith: { first, _ in first })
             if pendingExtractAfterOpen {
                 pendingExtractAfterOpen = false
                 if let accessURL = FolderAccess.requestWriteAccess(to: url.deletingLastPathComponent()),
@@ -317,15 +315,167 @@ final class AppState {
     }
 
     @MainActor
+    private func installDocument(url: URL, entries: [ArchiveItem], revision: ArchiveRevision?) {
+        let visible = AppSettings.shared.showHiddenFiles
+            ? entries : entries.filter { !$0.path.split(separator: "/").contains { $0.hasPrefix(".") } }
+        let files = visible.filter { !$0.isDirectory }
+        document = ArchiveDocument(url: url, items: ArchiveItem.buildTree(from: visible), allItems: entries,
+                                   revision: revision, hasEncryptedEntries: entries.contains(where: \.isEncrypted), fileCount: files.count, totalSize: files.reduce(0) { $0 + $1.size })
+        itemSizes = Dictionary(visible.map { ($0.path, $0.size) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    @MainActor
     func refreshDocument() {
-        guard let url = document?.url else { return }
-        open(url: url)
+        guard let document, !isLoading else { return }
+        installDocument(url: document.url, entries: document.allItems, revision: document.revision)
+        let visible = documentItemsPaths(self.document?.items ?? [])
+        selection.formIntersection(visible)
+    }
+
+    private func documentItemsPaths(_ items: [ArchiveItem]) -> Set<String> {
+        items.reduce(into: Set<String>()) { paths, item in
+            paths.insert(item.path)
+            if let children = item.children { paths.formUnion(documentItemsPaths(children)) }
+        }
+    }
+
+    // MARK: - Edit open archive
+
+    @MainActor
+    func newArchiveFolder(into folder: String?) -> Bool {
+        guard let document, document.isEditable, !isEditingArchive, !isLoading, composer == nil else { return false }
+        let prefix = folder.map { $0 + "/" } ?? ""
+        // Include hidden items and directories implied by nested entries.
+        let occupied = Set(document.allItems.compactMap { entry -> String? in
+            guard entry.path.hasPrefix(prefix) else { return nil }
+            return ArchivePath.topLevelComponent(of: String(entry.path.dropFirst(prefix.count)))
+        })
+        guard let name = ArchiveEditPanels.newFolder(suggestedName: nextFolderName(avoiding: occupied), occupied: occupied),
+              self.document?.url == document.url, self.document?.revision == document.revision else { return false }
+        editArchive(.newFolder(prefix + name))
+        return true
+    }
+
+    @MainActor
+    func editArchive(_ edit: ArchiveEdit) {
+        guard let document, !isEditingArchive, !isLoading, composer == nil else { return }
+        guard document.isEditable, let revision = document.revision else {
+            archiveEditError = ArchiveEditError.readOnly.localizedDescription
+            return
+        }
+        var nextSelection = selection
+        switch edit {
+        case .add(let urls, let target):
+            nextSelection = Set(urls.map { (target.map { $0 + "/" } ?? "") + $0.lastPathComponent })
+        case .newFolder(let path): nextSelection = [path]
+        case .rename(let path, let name):
+            let parent = ArchiveEditPlan.parent(of: path)
+            nextSelection = [(parent.isEmpty ? "" : parent + "/") + name]
+        case .move(let paths, let target):
+            nextSelection = Set((ArchivePath.normalizedSelection(paths, skipJunkFiles: false) ?? []).map {
+                (target.map { $0 + "/" } ?? "") + ArchiveEditPlan.name(of: $0)
+            })
+        case .delete: nextSelection = []
+        case .replaceContents: break
+        }
+        isEditingArchive = true
+        Task { @MainActor in
+            let urls: [URL]
+            if case .add(let inputs, _) = edit { urls = inputs } else { urls = [] }
+            let scopedURLs = urls.filter { $0.startAccessingSecurityScopedResource() }
+            defer {
+                scopedURLs.forEach { $0.stopAccessingSecurityScopedResource() }
+                isEditingArchive = false
+            }
+            do {
+                let result = try await archiveService.editArchive(document.url, revision: revision, edit: edit)
+                updateWorkingCopies(after: edit, revision: result.revision)
+                applyArchiveEdit(result, to: document.url, selection: nextSelection)
+            } catch {
+                HiZipLogger.failure(error, operation: "edit")
+                archiveEditError = error.localizedDescription
+            }
+        }
+    }
+
+    @MainActor
+    private func applyArchiveEdit(_ result: (entries: [ArchiveItem], revision: ArchiveRevision), to url: URL, selection requested: Set<String>) {
+        previewURL = nil
+        QuickLookPanelController.shared.update(url: nil)
+        cleanupPreviewTempDir()
+        installDocument(url: url, entries: result.entries, revision: result.revision)
+        let visible = requested.intersection(documentItemsPaths(document?.items ?? []))
+        let selectionChanged = selection != visible
+        selection = visible
+        if !selectionChanged { updatePreview() }
+    }
+
+    @MainActor
+    private func updateWorkingCopies(after edit: ArchiveEdit, revision: ArchiveRevision) {
+        let affected: [String]
+        switch edit {
+        case .rename(let path, _): affected = [path]
+        case .move(let paths, _), .delete(let paths): affected = paths
+        case .add, .newFolder, .replaceContents: affected = []
+        }
+        for (path, copy) in workingCopies {
+            if affected.contains(where: { ArchivePath.isSameOrDescendant(path, of: $0) }) {
+                copy.stop()
+                workingCopies.removeValue(forKey: path)
+                if copy.hasPendingChanges {
+                    reportRetainedCopy(copy.file, reason: AppSettings.shared.tr("edit.tracking_stopped"))
+                }
+            } else {
+                copy.archiveRevision = revision
+            }
+        }
+    }
+
+    @MainActor
+    private func stopWorkingCopies() {
+        for copy in workingCopies.values { copy.stop() }
+        workingCopies.removeAll()
+    }
+
+    @MainActor
+    private func reportRetainedCopy(_ file: URL, reason: String) {
+        retainedEditURL = file
+        archiveEditError = AppSettings.shared.tr("edit.copy_retained", reason, file.path)
+    }
+
+    @MainActor
+    private func writeBack(_ copy: ArchiveWorkingCopy, saved: ArchiveRevision) async -> Bool {
+        guard workingCopies[copy.path] === copy, let document, document.url == copy.archive,
+              document.isEditable, !isEditingArchive, !isLoading else { return false }
+        isEditingArchive = true
+        defer { isEditingArchive = false }
+        do {
+            let result = try await archiveService.editArchive(copy.archive, revision: copy.archiveRevision,
+                                                             edit: .replaceContents(copy.path, with: copy.file, revision: saved))
+            for working in workingCopies.values { working.archiveRevision = result.revision }
+            if composer == nil {
+                applyArchiveEdit(result, to: copy.archive, selection: selection)
+            } else {
+                // Updating the browsed archive must not change the composer's current preview.
+                installDocument(url: copy.archive, entries: result.entries, revision: result.revision)
+            }
+            return true
+        } catch ArchiveEditError.workingCopyChanged {
+            return false // The editor saved again while we were reading; retry the newer version.
+        } catch {
+            copy.stop()
+            workingCopies.removeValue(forKey: copy.path)
+            reportRetainedCopy(copy.file, reason: error.localizedDescription)
+            HiZipLogger.failure(error, operation: "write-back")
+            return false
+        }
     }
 
     // MARK: - Create archive
 
     @MainActor
     func newArchive() {
+        guard !isEditingArchive else { return }
         let settings = AppSettings.shared
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "\(settings.tr("app.untitled")).\(settings.defaultFormat.rawValue)"
@@ -335,6 +485,8 @@ final class AppState {
         panel.message = settings.tr("app.save_panel_message")
         guard panel.runModal() == .OK, let dest = panel.url else { return }
         previewURL = nil
+        isPreparingPreview = false
+        QuickLookPanelController.shared.update(url: nil)
         cleanupPreviewTempDir()
         composer = ComposerState(destination: dest)
     }
@@ -383,15 +535,27 @@ final class AppState {
     }
 
     @MainActor
-    func composerNewFolder(into folderID: UUID? = nil) {
-        guard composer != nil else { return }
-        var name = AppSettings.shared.tr("folder.default_name")
+    func composerNewFolder(into folderID: UUID?) -> Bool {
+        if let folderID { loadComposerChildren(folderID) }
+        guard let composer else { return false }
+        let siblings = folderID.flatMap { findNode($0, in: composer.items)?.children } ?? composer.items
+        let occupied = Set(siblings.map(\.name))
+        guard let name = ArchiveEditPanels.newFolder(suggestedName: nextFolderName(avoiding: occupied), occupied: occupied),
+              self.composer?.destination == composer.destination else { return false }
+        insertComposerNode(ComposerNode(folder: name), into: folderID)
+        return true
+    }
+
+    private func nextFolderName(avoiding names: Set<String>) -> String {
+        let settings = AppSettings.shared
+        let occupied = Set(names.map(ArchiveEditPlan.collisionKey))
+        var name = settings.tr("folder.default_name")
         var n = 2
-        while composerContainsName(name, into: folderID) {
-            name = AppSettings.shared.tr("folder.default_name_n", Int64(n))
+        while occupied.contains(ArchiveEditPlan.collisionKey(name)) {
+            name = settings.tr("folder.default_name_n", Int64(n))
             n += 1
         }
-        insertComposerNode(ComposerNode(folder: name), into: folderID)
+        return name
     }
 
     @MainActor
@@ -429,8 +593,24 @@ final class AppState {
 
     @MainActor
     func renameComposerNode(_ id: UUID, to name: String) {
-        guard composer != nil, !name.isEmpty else { return }
-        updateNode(id, in: &composer!.items) { $0.name = name }
+        guard let composer else { return }
+        func siblings(in nodes: [ComposerNode]) -> [ComposerNode]? {
+            if nodes.contains(where: { $0.id == id }) { return nodes }
+            for node in nodes {
+                if let found = siblings(in: node.children ?? []) { return found }
+            }
+            return nil
+        }
+        do {
+            _ = try ArchiveEditPlan.validName(name)
+            let key = ArchiveEditPlan.collisionKey(name)
+            if siblings(in: composer.items)?.contains(where: { $0.id != id && ArchiveEditPlan.collisionKey($0.name) == key }) == true {
+                throw ArchiveEditError.conflict(name)
+            }
+            updateNode(id, in: &self.composer!.items) { $0.name = name }
+        } catch {
+            archiveEditError = error.localizedDescription
+        }
     }
 
     @MainActor
@@ -551,9 +731,16 @@ final class AppState {
     @MainActor
     func cancelComposer() {
         releaseComposerAccess()
-        previewURL = nil
-        cleanupPreviewTempDir()
         composer = nil
+        restoreArchivePreview()
+    }
+
+    @MainActor
+    private func restoreArchivePreview() {
+        previewURL = nil
+        QuickLookPanelController.shared.update(url: nil)
+        cleanupPreviewTempDir()
+        updatePreview()
     }
 
     private func releaseComposerAccess() {
@@ -571,8 +758,7 @@ final class AppState {
         let sources = archiveSources(from: composer.items)
         let urls = composerSourceURLs(composer.items)
         self.composer = nil
-        previewURL = nil
-        cleanupPreviewTempDir()
+        restoreArchivePreview()
         NotificationManager.shared.requestAuthorizationIfNeeded()
         let progress = Progress(totalUnitCount: max(totalSize(of: composer.items), 1))
         let task = ExtractionTask(name: dest.lastPathComponent, destination: dest, status: .running, progress: progress)
@@ -763,7 +949,7 @@ final class AppState {
 
     // MARK: - Temp cleanup
 
-    private static let tempDirNames = ArchiveTemporaryPurpose.allCases.map(\.rawValue)
+    private static let tempDirNames = ArchiveTemporaryPurpose.allCases.filter { $0 != .editable }.map(\.rawValue)
 
     static func cleanStaleTempDirectories() {
         let tmp = FileManager.default.temporaryDirectory
@@ -784,9 +970,9 @@ final class AppState {
 
     @MainActor
     func updatePreview() {
+        guard composer == nil else { return }
         guard selection.count == 1,
               let path = selection.first,
-              itemKinds[path] != nil,
               let doc = document else {
             previewURL = nil
             isPreparingPreview = false
@@ -800,7 +986,8 @@ final class AppState {
                 let temporary = try await withPassword(archiveName: doc.url.lastPathComponent) { password in
                     try await archiveService.extractTemporaryFile(from: doc.url, path: path, purpose: .preview, password: password)
                 }
-                guard selection == requestedSelection else {
+                guard composer == nil, selection == requestedSelection,
+                      document?.url == doc.url, document?.revision == doc.revision else {
                     try? FileManager.default.removeItem(at: temporary.directory)
                     return
                 }
@@ -821,6 +1008,14 @@ final class AppState {
     }
 
     @MainActor
+    func previewWithSpace() -> Bool {
+        guard AppSettings.shared.quickLookWithSpace,
+              QuickLookPanelController.shared.isVisible || previewURL != nil else { return false }
+        toggleQuickLookPanel()
+        return true
+    }
+
+    @MainActor
     func toggleQuickLookPanel() {
         if QuickLookPanelController.shared.isVisible {
             QuickLookPanelController.shared.update(url: nil)
@@ -833,13 +1028,29 @@ final class AppState {
 
     @MainActor
     func openFileInArchive(_ path: String) {
-        guard let doc = document else { return }
+        guard let doc = document, !isLoading, !isEditingArchive else { return }
+        if let copy = workingCopies[path], NSWorkspace.shared.open(copy.file) { return }
+        if let old = workingCopies.removeValue(forKey: path) { old.stop() }
+        guard openingWorkingCopies.insert(path).inserted else { return }
         Task {
+            defer { openingWorkingCopies.remove(path) }
             do {
+                let revision = doc.isEditable ? doc.revision : nil
                 let temporary = try await withPassword(archiveName: doc.url.lastPathComponent) { password in
-                    try await archiveService.extractTemporaryFile(from: doc.url, path: path, purpose: .open, password: password)
+                    try await archiveService.extractTemporaryFile(from: doc.url, path: path,
+                                                                 purpose: revision == nil ? .open : .editable, password: password)
                 }
-                NSWorkspace.shared.open(temporary.file)
+                guard document?.url == doc.url, document?.revision == doc.revision else { throw ArchiveEditError.changed }
+                if let revision {
+                    guard try ArchiveRevision(doc.url) == revision else { throw ArchiveEditError.changed }
+                    let copy = try ArchiveWorkingCopy(archive: doc.url, path: path, file: temporary.file, archiveRevision: revision)
+                    workingCopies[path] = copy
+                    copy.start { [weak self] copy, saved in await self?.writeBack(copy, saved: saved) ?? false }
+                }
+                guard NSWorkspace.shared.open(temporary.file) else {
+                    workingCopies.removeValue(forKey: path)?.stop()
+                    throw HiZipError.openFailed(AppSettings.shared.tr("edit.no_editor"))
+                }
             } catch HiZipError.cancelled {
             } catch {
                 HiZipLogger.failure(error, operation: "open")
@@ -851,12 +1062,46 @@ final class AppState {
     // MARK: - Drag out
 
     @MainActor
-    func makeFilePromise(path: String, isDirectory: Bool) -> NSPasteboardWriting? {
-        guard let doc = document else { return nil }
+    func makeComposerFilePromise(node: ComposerNode) -> NSFilePromiseProvider? {
+        guard let source = archiveSources(from: [node]).first else { return nil }
+        let sourceURLs = composerSourceURLs([node])
+        let fileType = node.acceptsChildren ? UTType.folder.identifier :
+            (node.source.flatMap { try? $0.resourceValues(forKeys: [.contentTypeKey]).contentType }?.identifier ?? UTType.data.identifier)
+        let service = archiveService
+        let delegate = ArchivePromiseDelegate(fileName: node.name) { destination, completion in
+            Task {
+                let accessing = sourceURLs.filter { $0.startAccessingSecurityScopedResource() }
+                defer { accessing.forEach { $0.stopAccessingSecurityScopedResource() } }
+                let fm = FileManager.default
+                let staging = destination.deletingLastPathComponent().appendingPathComponent(".HiZip-" + UUID().uuidString, isDirectory: true)
+                do {
+                    try fm.createDirectory(at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+                    defer { try? fm.removeItem(at: staging) }
+                    let output = staging.appendingPathComponent("item")
+                    try await service.exportDraftItem(source, to: output)
+                    try fm.moveItem(at: output, to: destination)
+                    completion(nil)
+                } catch {
+                    HiZipLogger.failure(error, operation: "draft-promise")
+                    completion(error)
+                }
+            }
+        }
+        let provider = ArchiveDragPromise(fileType: fileType, delegate: delegate)
+        provider.userInfo = delegate
+        return provider
+    }
+
+    @MainActor
+    func makeFilePromise(item: ArchiveItem) -> NSFilePromiseProvider? {
+        guard let doc = document, !isEditingArchive else { return nil }
+        let path = item.path
         guard !selection.contains(where: { $0 != path && path.hasPrefix($0 + "/") }) else { return nil }
         let ext = (path as NSString).pathExtension
         let fileType: String
-        if isDirectory {
+        if let packageType = item.packageType {
+            fileType = packageType.identifier
+        } else if item.isDirectory {
             fileType = UTType.folder.identifier
         } else {
             fileType = ext.isEmpty ? UTType.data.identifier : (UTType(filenameExtension: ext)?.identifier ?? UTType.data.identifier)
@@ -884,7 +1129,7 @@ final class AppState {
                 }
             }
         }
-        let provider = NSFilePromiseProvider(fileType: fileType, delegate: delegate)
+        let provider = ArchiveDragPromise(fileType: fileType, delegate: delegate)
         provider.userInfo = delegate
         return provider
     }

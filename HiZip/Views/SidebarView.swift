@@ -1,69 +1,60 @@
 import SwiftUI
 
 struct SidebarView: View {
+    var topInset: CGFloat = 52
     @Environment(AppState.self) private var state
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
-        List {
-            Section {
-                Button {
-                    state.showImporter = true
-                } label: {
-                    Label(settings.tr("sidebar.open_archive"), systemImage: "folder")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 4) {
+                if let url = state.composer?.destination ?? state.document?.url {
+                    Label(settings.tr(state.composer == nil ? "browser.current_archive" : "composer.title"),
+                          systemImage: state.composer == nil ? "doc.zipper" : "shippingbox")
+                        .font(.callout.weight(.medium))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 8)
+                        .frame(height: 30)
+                        .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 9))
+                        .lineLimit(1)
+                        .help(url.lastPathComponent)
                 }
-                .buttonStyle(.plain)
-
                 Button {
                     state.newArchive()
                 } label: {
                     Label(settings.tr("sidebar.new_archive"), systemImage: "plus.square")
+                        .font(.callout)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 8)
+                        .frame(height: 28)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .disabled(state.composer != nil)
 
-                if state.composer == nil {
-                    Button {
-                        state.extractWithPanel()
-                    } label: {
-                        Label(settings.tr("sidebar.extract_all"), systemImage: "arrow.down.doc")
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(state.document == nil)
-
-                    Button {
-                        state.extractWithPanel(paths: Array(state.selection))
-                    } label: {
-                        Label {
-                            HStack {
-                                Text(settings.tr("sidebar.extract_selected"))
-                                Spacer()
-                                if !state.selection.isEmpty {
-                                    Text("\(state.selection.count)")
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                        } icon: {
-                            Image(systemName: "doc.on.doc")
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(state.selection.isEmpty)
-                }
+                Text(settings.tr("sidebar.tasks"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 18)
+                    .accessibilityAddTraits(.isHeader)
+                taskRows
+                    .font(.callout)
             }
+            .padding(.horizontal, 10)
+            .padding(.bottom, 10)
+        }
+        .padding(.top, topInset)
+    }
 
-            Section(settings.tr("sidebar.tasks")) {
-                if state.tasks.isEmpty {
-                    Text(settings.tr("sidebar.no_tasks"))
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(state.tasks) { task in
-                        TaskRow(task: task)
-                    }
-                }
+    @ViewBuilder private var taskRows: some View {
+        if state.tasks.isEmpty {
+            Text(settings.tr("sidebar.no_tasks"))
+                .foregroundStyle(.secondary)
+        } else {
+            ForEach(state.tasks) { task in
+                TaskRow(task: task)
             }
         }
-        .listStyle(.sidebar)
-        .navigationTitle("HiZip")
     }
 }
 

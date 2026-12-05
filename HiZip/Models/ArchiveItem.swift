@@ -12,6 +12,16 @@ struct ArchiveItem: Identifiable, Hashable {
     var children: [ArchiveItem]?
 
     var id: String { path }
+    let packageType: UTType?
+    var isFolder: Bool { isDirectory && packageType == nil }
+
+    static func packageType(for name: String) -> UTType? {
+        let ext = (name as NSString).pathExtension.lowercased()
+        if ext == "app" { return .applicationBundle }
+        guard !ext.isEmpty, let type = UTType(filenameExtension: ext),
+              type.conforms(to: .package) || type.conforms(to: .bundle) else { return nil }
+        return type
+    }
 
     init(path: String, size: Int64, mtime: Date?, isDirectory: Bool, isEncrypted: Bool = false, children: [ArchiveItem]? = nil) {
         self.path = path
@@ -20,7 +30,9 @@ struct ArchiveItem: Identifiable, Hashable {
         self.isDirectory = isDirectory
         self.isEncrypted = isEncrypted
         self.children = children
-        self.name = path.split(separator: "/").last.map(String.init) ?? path
+        let name = path.split(separator: "/").last.map(String.init) ?? path
+        self.name = name
+        packageType = isDirectory ? Self.packageType(for: name) : nil
     }
 
     static func buildTree(from entries: [ArchiveItem]) -> [ArchiveItem] {
@@ -57,7 +69,7 @@ struct ArchiveItem: Identifiable, Hashable {
         func sortPaths(_ paths: [String]) -> [String] {
             paths.sorted { lhs, rhs in
                 let l = nodes[lhs]!, r = nodes[rhs]!
-                if l.isDirectory != r.isDirectory { return l.isDirectory }
+                if l.isFolder != r.isFolder { return l.isFolder }
                 return l.name.localizedStandardCompare(r.name) == .orderedAscending
             }
         }
@@ -66,7 +78,7 @@ struct ArchiveItem: Identifiable, Hashable {
             var node = nodes[path]!
             if let childPaths = childrenOf[path] {
                 let children = sortPaths(childPaths).map(assemble)
-                node.children = children
+                node.children = node.isFolder ? children : nil
                 node.size = children.reduce(0) { $0 + $1.size }
             }
             return node
@@ -78,6 +90,7 @@ struct ArchiveItem: Identifiable, Hashable {
 
 extension ArchiveItem {
     var icon: NSImage {
+        if let packageType { return NSWorkspace.shared.icon(for: packageType) }
         if isDirectory {
             return NSWorkspace.shared.icon(for: .folder)
         }
@@ -89,6 +102,6 @@ extension ArchiveItem {
     }
 
     var formattedSize: String {
-        isDirectory ? "—" : ByteCountFormatter.string(fromByteCount: size, countStyle: .file)
+        isFolder ? "—" : ByteCountFormatter.string(fromByteCount: size, countStyle: .file)
     }
 }

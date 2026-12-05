@@ -1,24 +1,6 @@
 import AppKit
 import SwiftUI
 
-final class ComposerOutlineNSView: NSOutlineView {
-    var onDeleteKey: (() -> Void)?
-    var menuProvider: ((Int) -> NSMenu?)?
-
-    override func keyDown(with event: NSEvent) {
-        if event.keyCode == 51 {
-            onDeleteKey?()
-            return
-        }
-        super.keyDown(with: event)
-    }
-
-    override func menu(for event: NSEvent) -> NSMenu? {
-        let point = convert(event.locationInWindow, from: nil)
-        return menuProvider?(row(at: point))
-    }
-}
-
 struct ComposerOutline: NSViewRepresentable {
     struct ExpandRequest: Equatable {
         let target: UUID?
@@ -33,62 +15,36 @@ struct ComposerOutline: NSViewRepresentable {
     var onDropURLs: ([URL], UUID?) -> Void
     var onNewFolder: (UUID?) -> Void
     var onAddFiles: (UUID?) -> Void
+    var onSpace: () -> Bool
     var onRename: (UUID) -> Void
     var onRemove: (UUID) -> Void
+    var makePromise: (UUID) -> NSFilePromiseProvider?
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
     }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let outlineView = ComposerOutlineNSView()
-        outlineView.headerView = NSTableHeaderView()
-        outlineView.usesAutomaticRowHeights = false
-        outlineView.rowHeight = 24
-        outlineView.indentationPerLevel = 14
-        outlineView.allowsMultipleSelection = true
-        outlineView.allowsEmptySelection = true
-        outlineView.allowsColumnReordering = false
-
-        let nameColumn = NSTableColumn(identifier: .init("name"))
-        nameColumn.title = AppSettings.shared.tr("table.name")
-        nameColumn.width = 300
-        nameColumn.minWidth = 200
-        let sizeColumn = NSTableColumn(identifier: .init("size"))
-        sizeColumn.title = AppSettings.shared.tr("table.size")
-        sizeColumn.width = 90
-        sizeColumn.minWidth = 70
-        sizeColumn.maxWidth = 130
-        let mtimeColumn = NSTableColumn(identifier: .init("mtime"))
-        mtimeColumn.title = AppSettings.shared.tr("table.modified")
-        mtimeColumn.width = 170
-        mtimeColumn.minWidth = 150
-        outlineView.addTableColumn(nameColumn)
-        outlineView.addTableColumn(sizeColumn)
-        outlineView.addTableColumn(mtimeColumn)
-        outlineView.outlineTableColumn = nameColumn
+        let outlineView = WorkspaceOutlineView()
+        configureWorkspaceOutline(outlineView)
 
         let coordinator = context.coordinator
         outlineView.dataSource = coordinator
         outlineView.delegate = coordinator
         outlineView.target = coordinator
         outlineView.doubleAction = #selector(Coordinator.handleDoubleClick(_:))
-        outlineView.registerForDraggedTypes([.fileURL, .string, NSPasteboard.PasteboardType("public.plain-text")])
-        outlineView.setDraggingSourceOperationMask(.generic, forLocal: true)
-        outlineView.setDraggingSourceOperationMask([], forLocal: false)
-        outlineView.onDeleteKey = { [weak coordinator] in
-            coordinator?.deleteSelected()
-        }
+        outlineView.registerForDraggedTypes([.fileURL, ArchiveDragPromise.internalType])
+        outlineView.setDraggingSourceOperationMask(.move, forLocal: true)
+        outlineView.setDraggingSourceOperationMask(.copy, forLocal: false)
+        outlineView.onSpace = { [weak coordinator] in coordinator?.handlers?.onSpace() ?? false }
+        outlineView.onRename = { [weak coordinator] in coordinator?.renameSelected() ?? false }
+        outlineView.onDelete = { [weak coordinator] in coordinator?.deleteSelected() ?? false }
         outlineView.menuProvider = { [weak coordinator] row in
             coordinator?.menu(forRow: row)
         }
         coordinator.outlineView = outlineView
 
-        let scrollView = NSScrollView()
-        scrollView.documentView = outlineView
-        scrollView.hasVerticalScroller = true
-        scrollView.drawsBackground = false
-        return scrollView
+        return workspaceOutlineScrollView(outlineView)
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
@@ -116,10 +72,12 @@ extension ComposerOutline {
     @MainActor
     final class Coordinator: NSObject, NSOutlineViewDataSource, NSOutlineViewDelegate {
         var handlers: ComposerOutline?
+        private let dragMarker = UUID().uuidString
+        private var draggedIDs: [UUID] = []
         var items: [ComposerNode] = []
         var expanded = Set<UUID>()
         var lastExpandToken: UUID?
-        weak var outlineView: ComposerOutlineNSView?
+        weak var outlineView: WorkspaceOutlineView?
 
         // MARK: - Lookup
 
@@ -200,12 +158,22 @@ extension ComposerOutline {
             outlineView.selectRowIndexes(rows, byExtendingSelection: false)
         }
 
-        func deleteSelected() {
+        func renameSelected() -> Bool {
+            guard let handlers, handlers.selection.count == 1, let id = handlers.selection.first else { return false }
+            handlers.onRename(id)
+            return true
+        }
+
+        func deleteSelected() -> Bool {
+            guard let handlers, !handlers.selection.isEmpty else { return false }
+            remove(Array(handlers.selection))
+            return true
+        }
+
+        private func remove(_ ids: [UUID]) {
             guard let handlers else { return }
-            for id in handlers.selection {
-                handlers.onRemove(id)
-            }
-            handlers.selection = []
+            for id in ids { handlers.onRemove(id) }
+            handlers.selection.subtract(ids)
         }
 
         // MARK: - NSOutlineViewDataSource
@@ -224,53 +192,78 @@ extension ComposerOutline {
         }
 
         func outlineView(_ outlineView: NSOutlineView, pasteboardWriterForItem item: Any) -> NSPasteboardWriting? {
-            guard let id = uuid(from: item), let handlers else { return nil }
-            let ids = handlers.selection.contains(id) && handlers.selection.count > 1
-                ? handlers.selection
-                : [id]
-            return ids.map { $0.uuidString }.joined(separator: "\n") as NSString
+            guard let id = uuid(from: item), let handlers, let promise = handlers.makePromise(id) else { return nil }
+            (promise as? ArchiveDragPromise)?.internalMarker = dragMarker
+            return promise
         }
 
-        // MARK: - Drop
+        func outlineView(_ outlineView: NSOutlineView, draggingSession session: NSDraggingSession, willBeginAt screenPoint: NSPoint, forItems items: [Any]) {
+            draggedIDs = items.compactMap { uuid(from: $0) }
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, draggingSession session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+            draggedIDs = []
+        }
+
+        private func isInternalDrag(_ info: NSDraggingInfo, in outlineView: NSOutlineView) -> Bool {
+            (info.draggingSource as? NSOutlineView) === outlineView
+                || (!draggedIDs.isEmpty && info.draggingPasteboard.string(forType: ArchiveDragPromise.internalType) == dragMarker)
+        }
 
         private func dropTarget(item: Any?, childIndex: Int) -> UUID? {
-            if childIndex == NSOutlineViewDropOnItemIndex {
-                guard let id = uuid(from: item), let node = node(for: id) else { return nil }
-                return node.acceptsChildren ? id : parentID(of: id, in: items)
-            }
-            return uuid(from: item)
+            guard let id = uuid(from: item) else { return nil }
+            if childIndex != NSOutlineViewDropOnItemIndex || node(for: id)?.acceptsChildren == true { return id }
+            return parentID(of: id, in: items)
         }
 
         func outlineView(_ outlineView: NSOutlineView, validateDrop info: NSDraggingInfo, proposedItem item: Any?, proposedChildIndex index: Int) -> NSDragOperation {
-            let pasteboard = info.draggingPasteboard
-            let hasFiles = pasteboard.types?.contains(.fileURL) == true
-            let hasText = pasteboard.availableType(from: [.string, NSPasteboard.PasteboardType("public.plain-text")]) != nil
-            guard hasFiles || hasText else { return [] }
             let target = dropTarget(item: item, childIndex: index)
+            let local = isInternalDrag(info, in: outlineView)
+            if let target, node(for: target)?.acceptsChildren != true { return [] }
+            if local {
+                guard !draggedIDs.isEmpty, !draggedIDs.contains(where: { id in
+                    guard var parent = target else { return false }
+                    while true {
+                        if parent == id { return true }
+                        guard let next = parentID(of: parent, in: items) else { return false }
+                        parent = next
+                    }
+                }), draggedIDs.contains(where: { parentID(of: $0, in: items) != target }) else { return [] }
+            } else {
+                guard info.draggingPasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) else { return [] }
+            }
             outlineView.setDropItem(target.map { $0.uuidString as NSString }, dropChildIndex: NSOutlineViewDropOnItemIndex)
-            return hasFiles ? .copy : .generic
+            return local ? .move : .copy
         }
 
         func outlineView(_ outlineView: NSOutlineView, acceptDrop info: NSDraggingInfo, item: Any?, childIndex: Int) -> Bool {
             guard let handlers else { return false }
-            let pasteboard = info.draggingPasteboard
             let target = dropTarget(item: item, childIndex: childIndex)
-            if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL], !urls.isEmpty {
-                handlers.onDropURLs(urls, target)
-            } else if let string = pasteboard.string(forType: .string) ?? pasteboard.string(forType: NSPasteboard.PasteboardType("public.plain-text")) {
-                let ids = string.split(separator: "\n").compactMap { UUID(uuidString: String($0)) }
+            if isInternalDrag(info, in: outlineView) {
+                let ids = draggedIDs.filter { id in
+                    var parent = parentID(of: id, in: items)
+                    while let current = parent {
+                        if draggedIDs.contains(current) { return false }
+                        parent = parentID(of: current, in: items)
+                    }
+                    return true
+                }
                 guard !ids.isEmpty else { return false }
                 handlers.onMove(ids, target)
             } else {
-                return false
+                guard let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
+                      !urls.isEmpty else { return false }
+                handlers.onDropURLs(urls, target)
             }
-            if let target {
-                expanded.insert(target)
-            }
+            expand(to: target)
             return true
         }
 
         // MARK: - NSOutlineViewDelegate
+
+        func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
+            workspaceOutlineRow(in: outlineView)
+        }
 
         func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
             guard let column = tableColumn?.identifier.rawValue,
@@ -367,14 +360,12 @@ extension ComposerOutline {
 
         @objc func handleDoubleClick(_ sender: NSOutlineView) {
             let row = sender.clickedRow
-            guard row >= 0,
-                  let item = sender.item(atRow: row),
-                  let id = uuid(from: item),
-                  node(for: id)?.acceptsChildren == true else { return }
-            if sender.isItemExpanded(item) {
-                sender.collapseItem(item)
+            guard row >= 0, let item = sender.item(atRow: row),
+                  let id = uuid(from: item), let node = node(for: id) else { return }
+            if node.acceptsChildren {
+                if sender.isItemExpanded(item) { sender.collapseItem(item) } else { sender.expandItem(item) }
             } else {
-                sender.expandItem(item)
+                _ = handlers?.onSpace()
             }
         }
 
@@ -394,50 +385,25 @@ extension ComposerOutline {
         // MARK: - Context menu
 
         func menu(forRow row: Int) -> NSMenu? {
-            guard let outlineView, row >= 0,
-                  let id = uuid(from: outlineView.item(atRow: row)),
-                  let node = node(for: id) else { return nil }
-            if !outlineView.selectedRowIndexes.contains(row) {
-                outlineView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            guard let outlineView, let handlers else { return nil }
+            let id = row >= 0 ? uuid(from: outlineView.item(atRow: row)) : nil
+            var selected: [UUID] = []
+            var folder: UUID?
+            if let id, let node = node(for: id) {
+                if !outlineView.selectedRowIndexes.contains(row) {
+                    outlineView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+                }
+                selected = outlineView.selectedRowIndexes.compactMap { uuid(from: outlineView.item(atRow: $0)) }
+                folder = node.acceptsChildren ? id : parentID(of: id, in: items)
             }
             let menu = NSMenu()
-            if node.acceptsChildren {
-                addItem(to: menu, title: AppSettings.shared.tr("menu.new_folder_here"), action: #selector(menuNewFolder(_:)), id: id)
-                addItem(to: menu, title: AppSettings.shared.tr("menu.add_files_here"), action: #selector(menuAddFiles(_:)), id: id)
-                menu.addItem(.separator())
-            }
-            addItem(to: menu, title: AppSettings.shared.tr("menu.rename"), action: #selector(menuRename(_:)), id: id)
-            addItem(to: menu, title: AppSettings.shared.tr("menu.remove_from_archive"), action: #selector(menuRemove(_:)), id: id)
+            addWorkspaceEditItems(to: menu, newFolder: {
+                handlers.onNewFolder(folder)
+            }, add: {
+                handlers.onAddFiles(folder)
+            }, rename: selected.count == 1 ? { handlers.onRename(selected[0]) } : nil,
+               delete: selected.isEmpty ? nil : { [weak self] in self?.remove(selected) })
             return menu
-        }
-
-        private func addItem(to menu: NSMenu, title: String, action: Selector, id: UUID) {
-            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-            item.target = self
-            item.representedObject = id
-            menu.addItem(item)
-        }
-
-        @objc private func menuNewFolder(_ sender: NSMenuItem) {
-            guard let id = sender.representedObject as? UUID else { return }
-            expanded.insert(id)
-            handlers?.onNewFolder(id)
-        }
-
-        @objc private func menuAddFiles(_ sender: NSMenuItem) {
-            guard let id = sender.representedObject as? UUID else { return }
-            expanded.insert(id)
-            handlers?.onAddFiles(id)
-        }
-
-        @objc private func menuRename(_ sender: NSMenuItem) {
-            guard let id = sender.representedObject as? UUID else { return }
-            handlers?.onRename(id)
-        }
-
-        @objc private func menuRemove(_ sender: NSMenuItem) {
-            guard let id = sender.representedObject as? UUID else { return }
-            handlers?.onRemove(id)
         }
     }
 }

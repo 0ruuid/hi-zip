@@ -41,6 +41,10 @@ enum ArchivePath {
         return String(name) + (suffix.isEmpty ? "" : "/" + suffix)
     }
 
+    static func parent(of path: String) -> String? {
+        path.lastIndex(of: "/").map { String(path[..<$0]) }
+    }
+
     static func topLevelComponent(of path: String) -> String? {
         path.split(separator: "/", omittingEmptySubsequences: true).first.map(String.init)
     }

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import UserNotifications
 
@@ -56,6 +57,7 @@ struct HiZipApp: App {
     @State private var settings = AppSettings.shared
 
     init() {
+        Self.applyAppearance(AppSettings.shared.appearance)
         UNUserNotificationCenter.current().delegate = NotificationManager.shared
         AppState.cleanStaleTempDirectories()
         let state = AppState()
@@ -71,13 +73,26 @@ struct HiZipApp: App {
             ArchiveWindowRoot()
                 .environment(settings)
         }
+        .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1100, height: 620)
+        .onChange(of: settings.appearance) { _, appearance in
+            Self.applyAppearance(appearance)
+        }
         .commands {
             ArchiveCommands(settings: settings)
         }
         Settings {
             SettingsView()
                 .environment(settings)
+        }
+    }
+
+    // Set the app appearance so SwiftUI and AppKit share the same setting.
+    private static func applyAppearance(_ appearance: AppSettings.Appearance) {
+        switch appearance {
+        case .system: NSApplication.shared.appearance = nil
+        case .light: NSApplication.shared.appearance = NSAppearance(named: .aqua)
+        case .dark: NSApplication.shared.appearance = NSAppearance(named: .darkAqua)
         }
     }
 }

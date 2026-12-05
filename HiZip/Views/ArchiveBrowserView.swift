@@ -2,44 +2,55 @@ import SwiftUI
 
 struct ArchiveBrowserView: View {
     let document: ArchiveDocument
+    let showPreview: Bool
     @Environment(AppState.self) private var state
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
         @Bindable var state = state
-        ArchiveOutline(
-            items: document.items,
-            selection: $state.selection,
-            onOpen: { state.openFileInArchive($0) },
-            onExtract: { state.extractWithPanel(paths: $0) },
-            onSpace: {
-                guard settings.quickLookWithSpace else { return }
-                if QuickLookPanelController.shared.isVisible || state.previewURL != nil {
-                    state.toggleQuickLookPanel()
+        WorkspacePanes(showPreview: showPreview) {
+            VStack(spacing: 0) {
+                ArchiveOutline(
+                    items: document.items,
+                    selection: $state.selection,
+                    onOpen: { state.openFileInArchive($0) },
+                    onExtract: { state.extractWithPanel(paths: $0) },
+                    onSpace: state.previewWithSpace,
+                    onNewFolder: { state.newArchiveFolder(into: $0) },
+                    editable: document.isEditable && !state.isEditingArchive,
+                    onEdit: { state.editArchive($0) },
+                    onRename: { path in ArchiveEditPanels.rename(path) { state.editArchive(.rename(path, to: $0)) } },
+                    onDelete: { paths in
+                        ArchiveEditPanels.remove(paths, from: document.url.lastPathComponent) { state.editArchive(.delete(paths)) }
+                    },
+                    makePromise: { state.makeFilePromise(item: $0) }
+                )
+                .disabled(state.isEditingArchive)
+                .id(settings.language)
+                .onChange(of: state.selection) { state.updatePreview() }
+
+                Divider()
+                HStack {
+                    Text(settings.tr("browser.file_count", Int64(document.fileCount), ByteCountFormatter.string(fromByteCount: document.totalSize, countStyle: .file)))
+                    Spacer(minLength: 8)
+                    if state.isEditingArchive {
+                        ProgressView().controlSize(.small)
+                        Text(settings.tr("edit.saving"))
+                    } else if !document.isEditable {
+                        Text(settings.tr("edit.read_only_label")).help(settings.tr("edit.read_only"))
+                    }
+                    if !state.selection.isEmpty {
+                        Text(settings.tr("browser.selected_count", Int64(state.selection.count)))
+                    }
                 }
-            },
-            makePromise: { state.makeFilePromise(path: $0.path, isDirectory: $0.isDirectory) }
-        )
-        .id(settings.language)
-        .navigationTitle(document.url.lastPathComponent)
-        .onChange(of: state.selection) {
-            state.updatePreview()
-        }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Toggle(isOn: Binding(
-                    get: { settings.showHiddenFiles },
-                    set: { settings.showHiddenFiles = $0 }
-                )) {
-                    Image(systemName: settings.showHiddenFiles ? "eye" : "eye.slash")
-                }
-                .toggleStyle(.button)
-                .help(settings.tr("settings.show_hidden"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .padding(.horizontal, 12)
+                .frame(height: 28)
             }
-            ToolbarItem(placement: .status) {
-                Text(settings.tr("browser.file_count", Int64(document.fileCount), ByteCountFormatter.string(fromByteCount: document.totalSize, countStyle: .file)))
-                    .foregroundStyle(.secondary)
-            }
+        } preview: {
+            PreviewPane(title: state.selection.count == 1 ? state.selection.first : nil, showsSpaceHint: true)
         }
     }
 }

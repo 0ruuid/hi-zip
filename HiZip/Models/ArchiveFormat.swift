@@ -12,6 +12,13 @@ enum ArchiveFormat: String, CaseIterable {
     case xz
     case rar
 
+    var supportsEditing: Bool {
+        switch self {
+        case .zip, .sevenZip, .tar, .tarGz, .tarBz2, .tarXz: return true
+        case .gzip, .bzip2, .xz, .rar: return false
+        }
+    }
+
     var typeIdentifier: String {
         switch self {
         case .zip: return "com.pkware.zip-archive"

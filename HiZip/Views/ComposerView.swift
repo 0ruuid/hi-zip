@@ -32,7 +32,7 @@ struct ComposerView: View {
             HStack(spacing: 10) {
                 Image(systemName: "shippingbox")
                     .font(.title2)
-                    .foregroundStyle(.tint)
+                    .foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(settings.tr("composer.title"))
                         .font(.headline)
@@ -51,7 +51,7 @@ struct ComposerView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background(Color.accentColor.opacity(0.1))
+
 
             Divider()
 
@@ -61,35 +61,47 @@ struct ComposerView: View {
                 expandRequest: expandRequest,
                 onLoadChildren: { state.loadComposerChildren($0) },
                 onMove: { ids, target in
+                    expandRequest = .init(target: target)
                     for id in ids {
                         state.moveComposerNode(id, into: target)
                     }
                 },
                 onDropURLs: { urls, target in
+                    expandRequest = .init(target: target)
                     state.addToComposer(urls, into: target)
                 },
-                onNewFolder: { state.composerNewFolder(into: $0) },
-                onAddFiles: { addFiles(into: $0) },
+                onNewFolder: { newFolder(into: $0) },
+                onAddFiles: { folder in
+                    expandRequest = .init(target: folder)
+                    addFiles(into: folder)
+                },
+                onSpace: state.previewWithSpace,
                 onRename: { id in
                     if let node = findNode(id, in: composer.items) {
                         rename(node)
                     }
                 },
-                onRemove: { state.removeComposerNode($0) }
+                onRemove: { state.removeComposerNode($0) },
+                makePromise: { id in
+                    guard let node = findNode(id, in: composer.items) else { return nil }
+                    return state.makeComposerFilePromise(node: node)
+                }
             )
             .id(settings.language)
             .overlay {
                 if composer.items.isEmpty {
                     VStack(spacing: 12) {
                         Image(systemName: "arrow.down.doc")
-                            .font(.system(size: 44))
-                            .foregroundStyle(.tertiary)
-                        Text(settings.tr("composer.drop_hint"))
-                            .font(.title3)
+                            .font(.system(size: 36, weight: .light))
+                            .frame(width: 68, height: 68)
+                            .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16))
                             .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                        Text(settings.tr("composer.drop_hint"))
+                            .font(.headline)
                         Text(settings.tr("composer.drop_hint2"))
                             .font(.callout)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .allowsHitTesting(false)
@@ -98,66 +110,24 @@ struct ComposerView: View {
 
             Divider()
 
-            HStack {
-                Button(settings.tr("composer.new_folder")) {
-                    expandRequest = .init(target: selectedFolder)
-                    state.composerNewFolder(into: selectedFolder)
-                }
-                Button(settings.tr("composer.add_files")) {
-                    expandRequest = .init(target: selectedFolder)
-                    addFiles(into: selectedFolder)
-                }
-                Button {
-                    showPasswordField.toggle()
-                    if !showPasswordField {
-                        state.setComposerPassword(nil)
-                    }
-                } label: {
-                    Image(systemName: composer.password != nil ? "lock.fill" : "lock")
-                }
-                .help(settings.tr("composer.password_help"))
-                .disabled(!currentFormat.supportsEncryption)
-                if showPasswordField && currentFormat.supportsEncryption {
-                    SecureField(settings.tr("composer.password_placeholder"), text: Binding(
-                        get: { composer.password ?? "" },
-                        set: { state.setComposerPassword($0) }
-                    ))
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 140)
-                }
-                Spacer()
-                Text(selectedFolder != nil ? settings.tr("composer.add_to_selected") : settings.tr("composer.item_count", Int64(composer.items.count)))
-                    .foregroundStyle(.secondary)
-                Menu(currentFormat.displayName) {
-                    ForEach(AppSettings.ArchiveFormatPreference.allCases) { format in
-                        Button {
-                            state.setComposerFormat(format)
-                        } label: {
-                            if format == currentFormat {
-                                SwiftUI.Label(format.displayName, systemImage: "checkmark")
-                            } else {
-                                Text(format.displayName)
-                            }
-                        }
-                    }
-                }
-                .menuStyle(.borderlessButton)
-                .frame(width: 90)
-                Button(settings.tr("composer.compress")) {
-                    state.compressComposer()
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(composer.items.isEmpty)
-                .keyboardShortcut(.return, modifiers: .command)
+            ViewThatFits(in: .horizontal) {
+                controlBar(compact: false)
+                controlBar(compact: true)
             }
-            .padding(10)
-        }
-        .navigationTitle(composer.destination.lastPathComponent)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button(settings.tr("common.cancel")) {
-                    state.cancelComposer()
-                }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+
+            if showPasswordField && currentFormat.supportsEncryption {
+                Divider()
+                SecureField(settings.tr("composer.password_placeholder"), text: Binding(
+                    get: { composer.password ?? "" },
+                    set: { state.setComposerPassword($0) }
+                ))
+                .textFieldStyle(.roundedBorder)
+                .frame(maxWidth: 260)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
             }
         }
         .onChange(of: selection) {
@@ -166,6 +136,99 @@ struct ComposerView: View {
         .onChange(of: composer.items) {
             updatePreviewFromSelection()
         }
+    }
+
+    private func controlBar(compact: Bool) -> some View {
+        HStack(spacing: 8) {
+            itemActions(compact: compact)
+            Spacer(minLength: 4)
+            if !compact {
+                Text(selectedFolder != nil ? settings.tr("composer.add_to_selected") : settings.tr("composer.item_count", Int64(composer.items.count)))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            compressionActions
+        }
+    }
+
+    private func itemActions(compact: Bool) -> some View {
+        HStack(spacing: 6) {
+            Button {
+                newFolder(into: selectedFolder)
+            } label: {
+                itemLabel(settings.tr("composer.new_folder"), icon: "folder.badge.plus", compact: compact)
+            }
+            .help(settings.tr("composer.new_folder"))
+            .buttonStyle(ArchiveChromeButtonStyle(iconOnly: compact))
+
+            Button {
+                expandRequest = .init(target: selectedFolder)
+                addFiles(into: selectedFolder)
+            } label: {
+                itemLabel(settings.tr("composer.add_files"), icon: "plus", compact: compact)
+            }
+            .help(settings.tr("composer.add_files"))
+            .buttonStyle(ArchiveChromeButtonStyle(iconOnly: compact))
+        }
+        .fixedSize()
+    }
+
+    @ViewBuilder private func itemLabel(_ title: String, icon: String, compact: Bool) -> some View {
+        if compact {
+            Label(title, systemImage: icon).labelStyle(.iconOnly)
+        } else {
+            Text(title)
+        }
+    }
+
+    private var compressionActions: some View {
+        HStack(spacing: 6) {
+            Button {
+                showPasswordField.toggle()
+                if !showPasswordField { state.setComposerPassword(nil) }
+            } label: {
+                Image(systemName: composer.password != nil ? "lock.fill" : "lock")
+            }
+            .buttonStyle(ArchiveChromeButtonStyle(iconOnly: true, emphasized: showPasswordField && currentFormat.supportsEncryption))
+            .accessibilityLabel(settings.tr("composer.password_help"))
+            .help(settings.tr("composer.password_help"))
+            .disabled(!currentFormat.supportsEncryption)
+
+            Menu {
+                ForEach(AppSettings.ArchiveFormatPreference.allCases) { format in
+                    Button {
+                        state.setComposerFormat(format)
+                    } label: {
+                        if format == currentFormat {
+                            Label(format.displayName, systemImage: "checkmark")
+                        } else {
+                            Text(format.displayName)
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(currentFormat.displayName)
+                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+                }
+                .font(.system(size: 12))
+                .padding(.horizontal, 10)
+                .frame(height: 28)
+                .background(.primary.opacity(0.065), in: Capsule())
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .accessibilityLabel(settings.tr("composer.format"))
+            .accessibilityValue(currentFormat.displayName)
+
+            Button(settings.tr("composer.compress"), action: state.compressComposer)
+                .buttonStyle(ArchiveChromeButtonStyle(emphasized: true))
+                .disabled(composer.items.isEmpty)
+                .keyboardShortcut(.return, modifiers: .command)
+        }
+        .fixedSize()
     }
 
     private func updatePreviewFromSelection() {
@@ -179,25 +242,14 @@ struct ComposerView: View {
     }
 
     private func rename(_ node: ComposerNode) {
-        let alert = NSAlert()
-        alert.messageText = settings.tr("menu.rename")
-        alert.addButton(withTitle: settings.tr("common.ok"))
-        alert.addButton(withTitle: settings.tr("common.cancel"))
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-        field.stringValue = node.name
-        alert.accessoryView = field
-        alert.window.initialFirstResponder = field
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        let name = field.stringValue.trimmingCharacters(in: .whitespaces)
-        state.renameComposerNode(node.id, to: name)
+        ArchiveEditPanels.rename(node.name) { state.renameComposerNode(node.id, to: $0) }
+    }
+
+    private func newFolder(into folder: UUID?) {
+        if state.composerNewFolder(into: folder) { expandRequest = .init(target: folder) }
     }
 
     private func addFiles(into folderID: UUID?) {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = true
-        guard panel.runModal() == .OK else { return }
-        state.addToComposer(panel.urls, into: folderID)
+        ArchiveEditPanels.add { state.addToComposer($0, into: folderID) }
     }
 }

@@ -5,6 +5,12 @@ import UniformTypeIdentifiers
 final class AppSettings {
     static let shared = AppSettings()
 
+    enum Appearance: String, CaseIterable {
+        case system, light, dark
+
+        var nameKey: String { "appearance.\(rawValue)" }
+    }
+
     enum Language: String, CaseIterable, Identifiable {
         case system
         case zhHans = "zh-Hans"
@@ -63,6 +69,7 @@ final class AppSettings {
         var nameKey: String { "level.\(rawValue)" }
     }
 
+    var appearance: Appearance { didSet { defaults.set(appearance.rawValue, forKey: Keys.appearance) } }
     var language: Language {
         didSet {
             defaults.set(language.rawValue, forKey: Keys.language)
@@ -83,6 +90,7 @@ final class AppSettings {
     private let defaults = UserDefaults.standard
 
     private enum Keys {
+        static let appearance = "appAppearance"
         static let language = "appLanguage"
         static let showHiddenFiles = "showHiddenFiles"
         static let revealAfterExtract = "revealAfterExtract"
@@ -98,6 +106,7 @@ final class AppSettings {
     }
 
     private init() {
+        appearance = Appearance(rawValue: defaults.string(forKey: Keys.appearance) ?? "") ?? .system
         language = Language(rawValue: defaults.string(forKey: Keys.language) ?? "") ?? .system
         showHiddenFiles = defaults.object(forKey: Keys.showHiddenFiles) as? Bool ?? true
         revealAfterExtract = defaults.object(forKey: Keys.revealAfterExtract) as? Bool ?? false

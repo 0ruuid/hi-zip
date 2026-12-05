@@ -53,6 +53,11 @@ struct SettingsView: View {
         case .general:
             Form {
                 Section(settings.tr("settings.general")) {
+                    Picker(settings.tr("settings.appearance"), selection: $settings.appearance) {
+                        ForEach(AppSettings.Appearance.allCases, id: \.self) { appearance in
+                            Text(settings.tr(appearance.nameKey)).tag(appearance)
+                        }
+                    }
                     Picker(selection: $settings.language) {
                         Text(settings.tr("settings.language_system")).tag(AppSettings.Language.system)
                         Text("简体中文").tag(AppSettings.Language.zhHans)

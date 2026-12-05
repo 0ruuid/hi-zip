@@ -40,11 +40,11 @@ struct CompressionFilter {
 actor ArchiveEngine {
     private let rarTool = RarArchiveTool()
 
-    func listContents(of url: URL, password: String? = nil, includeHidden: Bool = true) throws -> [ArchiveItem] {
+    func listContents(of url: URL, password: String? = nil, includeHidden: Bool = true, editing: Bool = false) throws -> [ArchiveItem] {
         if ArchiveFormat.matching(url: url) == .rar {
             return try rarTool.listContents(of: url, password: password, includeHidden: includeHidden)
         }
-        guard let archive = try openArchive(url, password: password) else { throw HiZipError.cannotCreate }
+        guard let archive = try openArchive(url, password: password, editing: editing) else { throw HiZipError.cannotCreate }
         defer { archive_read_free(archive) }
 
         var entries: [ArchiveItem] = []
@@ -206,6 +206,192 @@ actor ArchiveEngine {
         return extracted
     }
 
+    // MARK: - Edit
+
+    func editArchive(_ url: URL, revision: ArchiveRevision, edit: ArchiveEdit) throws -> (entries: [ArchiveItem], revision: ArchiveRevision) {
+        guard let format = ArchiveFormat.matching(url: url), format.supportsEditing else { throw ArchiveEditError.readOnly }
+        guard try ArchiveRevision(url) == revision else { throw ArchiveEditError.changed }
+        let entries = try listContents(of: url, editing: true)
+        guard !entries.contains(where: \.isEncrypted) else { throw ArchiveEditError.readOnly }
+        let plan = try ArchiveEditPlan(edit: edit, entries: entries)
+        guard !plan.isEmpty else {
+            let current = try listContents(of: url)
+            guard try ArchiveRevision(url) == revision else { throw ArchiveEditError.changed }
+            return (current, revision)
+        }
+
+        let fm = FileManager.default
+        let sourcePath = url.resolvingSymlinksInPath().path
+        for addition in plan.additions {
+            if ArchivePath.isSameOrDescendant(sourcePath, of: addition.url.resolvingSymlinksInPath().path) {
+                throw ArchiveEditError.invalidDestination
+            }
+        }
+        let mode = try fm.attributesOfItem(atPath: url.path)[.posixPermissions]
+        let directory = url.deletingLastPathComponent().appendingPathComponent(".HiZip-" + UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? fm.removeItem(at: directory) }
+        let temporary = directory.appendingPathComponent(url.lastPathComponent)
+        try rewriteArchive(url, to: temporary, format: format, plan: plan)
+        let updated = try listContents(of: temporary)
+        if let mode { try fm.setAttributes([.posixPermissions: mode], ofItemAtPath: temporary.path) }
+        // Preserve Finder tags, quarantine and ACLs on the archive file itself.
+        guard copyfile(url.path, temporary.path, nil, copyfile_flags_t(COPYFILE_XATTR | COPYFILE_ACL | COPYFILE_NOFOLLOW)) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        let updatedRevision = try ArchiveRevision(temporary)
+        guard try ArchiveRevision(url) == revision else { throw ArchiveEditError.changed }
+        // Both files are on the same volume. A failed rename leaves the original intact.
+        guard rename(temporary.path, url.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        return (updated, updatedRevision)
+    }
+
+    private func rewriteArchive(_ url: URL, to destination: URL, format: ArchiveFormat, plan: ArchiveEditPlan) throws {
+        guard let reader = try openArchive(url, password: nil, editing: true) else { throw HiZipError.cannotCreate }
+        defer { archive_read_free(reader) }
+        guard let writer = archive_write_new() else { throw HiZipError.cannotCreate }
+        defer { archive_write_free(writer) }
+
+        var input: OpaquePointer?
+        var status = archive_read_next_header(reader, &input)
+        let family = archive_format(reader) & ARCHIVE_FORMAT_BASE_MASK
+        let filter = archive_filter_code(reader, 0)
+        let expected: (Int32, Int32)
+        switch format {
+        case .zip: expected = (ARCHIVE_FORMAT_ZIP, ARCHIVE_FILTER_NONE)
+        case .sevenZip: expected = (ARCHIVE_FORMAT_7ZIP, ARCHIVE_FILTER_NONE)
+        case .tar: expected = (ARCHIVE_FORMAT_TAR, ARCHIVE_FILTER_NONE)
+        case .tarGz: expected = (ARCHIVE_FORMAT_TAR, ARCHIVE_FILTER_GZIP)
+        case .tarBz2: expected = (ARCHIVE_FORMAT_TAR, ARCHIVE_FILTER_BZIP2)
+        case .tarXz: expected = (ARCHIVE_FORMAT_TAR, ARCHIVE_FILTER_XZ)
+        default: throw ArchiveEditError.readOnly
+        }
+        guard status == ARCHIVE_OK || status == ARCHIVE_EOF else { throw readFailure(reader, hasPassword: false) }
+        guard family == expected.0, filter == expected.1,
+              archive_filter_count(reader) == (filter == ARCHIVE_FILTER_NONE ? 1 : 2) else { throw ArchiveEditError.readOnly }
+        switch format {
+        case .zip:
+            try requireWriteOK(archive_write_set_format_zip(writer), writer)
+            try requireWriteOK(archive_write_set_format_option(writer, "zip", "hdrcharset", "UTF-8"), writer)
+        case .sevenZip: try requireWriteOK(archive_write_set_format_7zip(writer), writer)
+        default: try requireWriteOK(archive_write_set_format_pax_restricted(writer), writer)
+        }
+        try requireWriteOK(archive_write_add_filter(writer, filter), writer)
+        try requireWriteOK(archive_write_open_filename(writer, destination.path), writer)
+
+        var buffer = [UInt8](repeating: 0, count: 1 << 16)
+        while status != ARCHIVE_EOF {
+            guard status == ARCHIVE_OK, let header = input else { throw readFailure(reader, hasPassword: false) }
+            guard archive_entry_is_encrypted(header) == 0 else { throw ArchiveEditError.readOnly }
+            let raw = decodePathname(of: header)
+            if let path = ArchivePath.normalize(raw) {
+                // Don't silently repair unsafe names in an archive the user only asked to edit.
+                guard !raw.hasPrefix("/") else { throw ArchiveEditError.readOnly }
+                if let output = plan.outputPath(for: path) {
+                    guard let entry = archive_entry_clone(header) else { throw HiZipError.cannotCreate }
+                    defer { archive_entry_free(entry) }
+                    archive_entry_set_pathname_utf8(entry, output)
+                    if let replacement = plan.replacement, replacement.path == path {
+                        try writeReplacement(replacement, entry: entry, writer: writer)
+                        status = archive_read_next_header(reader, &input)
+                        continue
+                    }
+                    if let link = archive_entry_hardlink_utf8(entry) ?? archive_entry_hardlink(entry) {
+                        guard family == ARCHIVE_FORMAT_TAR, let target = ArchivePath.normalize(String(cString: link)),
+                              let newTarget = plan.outputPath(for: target) else { throw ArchiveEditError.invalidDestination }
+                        archive_entry_set_hardlink(entry, newTarget)
+                    }
+                    try requireWriteOK(archive_write_header(writer, entry), writer)
+                    while true {
+                        let count = buffer.withUnsafeMutableBytes { archive_read_data(reader, $0.baseAddress, $0.count) }
+                        if count == 0 { break }
+                        guard count > 0 else { throw readFailure(reader, hasPassword: false) }
+                        let size = buffer.withUnsafeBytes { archive_write_data(writer, $0.baseAddress, count) }
+                        guard size == count else { throw HiZipError.readFailed(errorString(writer)) }
+                    }
+                    try requireWriteOK(archive_write_finish_entry(writer), writer)
+                }
+            } else if raw != "." && raw != "./" {
+                throw ArchiveEditError.readOnly
+            }
+            status = archive_read_next_header(reader, &input)
+        }
+        for source in plan.additions {
+            try writeAddition(writer, file: source.url, path: source.name)
+        }
+        if let folder = plan.newFolder {
+            try writeEntry(writer: writer, file: nil, arcname: folder + "/", isDir: true, progress: nil)
+            try requireWriteOK(archive_write_finish_entry(writer), writer)
+        }
+        try requireWriteOK(archive_write_close(writer), writer)
+    }
+
+    private func writeReplacement(_ replacement: ArchiveEditPlan.Replacement, entry: OpaquePointer, writer: OpaquePointer) throws {
+        guard archive_entry_filetype(entry) == 0o100000, archive_entry_hardlink(entry) == nil,
+              archive_entry_symlink(entry) == nil else { throw ArchiveEditError.invalidDestination }
+        let url = replacement.url
+        guard (try? ArchiveRevision(url, trackMetadata: true)) == replacement.revision else { throw ArchiveEditError.workingCopyChanged }
+        let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        guard descriptor >= 0 else { throw ArchiveEditError.workingCopyChanged }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { throw ArchiveEditError.workingCopyChanged }
+        archive_entry_set_size(entry, info.st_size)
+        archive_entry_set_mtime(entry, info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec)
+        archive_entry_sparse_clear(entry)
+        try requireWriteOK(archive_write_header(writer, entry), writer)
+        var remaining = info.st_size
+        while remaining > 0, let data = try handle.read(upToCount: Int(min(remaining, 1 << 20))), !data.isEmpty {
+            let result = data.withUnsafeBytes { archive_write_data(writer, $0.baseAddress, $0.count) }
+            guard result == data.count else { throw HiZipError.readFailed(errorString(writer)) }
+            remaining -= Int64(data.count)
+        }
+        guard remaining == 0, (try? ArchiveRevision(url, trackMetadata: true)) == replacement.revision else { throw ArchiveEditError.workingCopyChanged }
+        try requireWriteOK(archive_write_finish_entry(writer), writer)
+    }
+
+    @discardableResult
+    private func writeAddition(_ writer: OpaquePointer?, file: URL, path: String, progress: Progress? = nil) throws -> Int {
+        var info = stat()
+        guard lstat(file.path, &info) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let kind = info.st_mode & S_IFMT
+        guard kind == S_IFREG || kind == S_IFDIR || kind == S_IFLNK else { throw ArchiveEditError.invalidDestination }
+        guard let entry = archive_entry_new() else { throw HiZipError.cannotCreate }
+        defer { archive_entry_free(entry) }
+        archive_entry_copy_stat(entry, &info)
+        archive_entry_set_perm(entry, info.st_mode & 0o777)
+        archive_entry_set_pathname_utf8(entry, path)
+        if kind == S_IFLNK {
+            archive_entry_set_symlink(entry, try FileManager.default.destinationOfSymbolicLink(atPath: file.path))
+        }
+        if kind != S_IFREG { archive_entry_set_size(entry, 0) }
+        try requireWriteOK(archive_write_header(writer, entry), writer)
+        if kind == S_IFREG {
+            let handle = try FileHandle(forReadingFrom: file)
+            defer { try? handle.close() }
+            var remain = info.st_size
+            while remain > 0, let data = try handle.read(upToCount: Int(min(remain, 1 << 20))), !data.isEmpty {
+                let result = data.withUnsafeBytes { archive_write_data(writer, $0.baseAddress, $0.count) }
+                guard result == data.count else { throw HiZipError.readFailed(errorString(writer)) }
+                remain -= Int64(data.count)
+                progress?.completedUnitCount += Int64(data.count)
+            }
+            guard remain == 0, try handle.read(upToCount: 1)?.isEmpty != false else { throw ArchiveEditError.changed }
+        }
+        try requireWriteOK(archive_write_finish_entry(writer), writer)
+        var count = 1
+        if kind == S_IFDIR {
+            for child in try FileManager.default.contentsOfDirectory(at: file, includingPropertiesForKeys: nil) {
+                count += try writeAddition(writer, file: child, path: path + "/" + child.lastPathComponent, progress: progress)
+            }
+        }
+        return count
+    }
+
+    private func requireWriteOK(_ status: Int32, _ writer: OpaquePointer?) throws {
+        guard status == ARCHIVE_OK else { throw HiZipError.readFailed(errorString(writer)) }
+    }
+
     // MARK: - Create
 
     @discardableResult
@@ -281,6 +467,10 @@ actor ArchiveEngine {
         let arcname = prefix + source.name
         if let url = source.url {
             let resolved = url.resolvingSymlinksInPath()
+            let values = try resolved.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+            if values.isDirectory == true, values.isPackage == true || ArchiveItem.packageType(for: resolved.lastPathComponent) != nil {
+                return try writeAddition(writer, file: resolved, path: arcname, progress: progress)
+            }
             var isDir: ObjCBool = false
             guard FileManager.default.fileExists(atPath: resolved.path(percentEncoded: false), isDirectory: &isDir) else { return 0 }
             if !isDir.boolValue {
@@ -316,6 +506,11 @@ actor ArchiveEngine {
             let fileURL = dir.appendingPathComponent(relative)
             let values = try fileURL.resourceValues(forKeys: [.isDirectoryKey])
             let childIsDir = values.isDirectory ?? false
+            if childIsDir, ArchiveItem.packageType(for: fileURL.lastPathComponent) != nil, !filter.skips(fileURL.lastPathComponent) {
+                written += try writeAddition(writer, file: fileURL, path: arcname + "/" + relative, progress: progress)
+                enumerator.skipDescendants()
+                continue
+            }
             if filter.skips(fileURL.lastPathComponent) {
                 if childIsDir { enumerator.skipDescendants() }
                 continue
@@ -368,10 +563,19 @@ actor ArchiveEngine {
         }
     }
 
-    private func openArchive(_ url: URL, password: String?) throws -> OpaquePointer? {
+    private func openArchive(_ url: URL, password: String?, editing: Bool = false) throws -> OpaquePointer? {
         guard let archive = archive_read_new() else { return nil }
         archive_read_support_filter_all(archive)
         archive_read_support_format_all(archive)
+        if editing {
+            // Read AppleDouble as actual entries so ZIP rewrites can keep them.
+            let status = archive_read_set_options(archive, "zip:!mac-ext,tar:!mac-ext,tar:read_concatenated_archives")
+            if status != ARCHIVE_OK {
+                let failure = HiZipError.readFailed(errorString(archive))
+                archive_read_free(archive)
+                throw failure
+            }
+        }
         if let password {
             archive_read_add_passphrase(archive, password)
         }
