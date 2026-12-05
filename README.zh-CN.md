@@ -8,7 +8,7 @@
 
 ## 简介
 
-HiZip 是一款 macOS 压缩包工具，支持浏览、预览、解压和创建压缩包。
+HiZip 是一款 macOS 压缩包工具，支持浏览、预览、编辑、解压和创建压缩包。
 
 ## 下载
 
@@ -24,6 +24,7 @@ xattr -d com.apple.quarantine /Applications/HiZip.app
 
 - **免解压浏览**：打开压缩包即可像访达一样浏览内容，无需先解压
 - **快速预览**：选中文件即可预览，也可以按空格键快速查看
+- **直接编辑归档**：在支持的压缩包中添加、移动、重命名和删除项目，或新建并命名文件夹。外部编辑器保存的修改也可写回归档。
 - **按需解压**：解压全部内容或只选择需要的文件，也可以直接拖出
 - **创建压缩包**：拖入文件即可创建压缩包，支持整理内容和设置密码
 - **便捷操作**：支持在访达中右键压缩与解压，并提供多语言和常用设置
@@ -50,6 +51,7 @@ xattr -d com.apple.quarantine /Applications/HiZip.app
 | 操作        | 格式                                                                    |
 | ----------- | ----------------------------------------------------------------------- |
 | 浏览 / 解压 | zip、7z、rar / RAR 5（含密码保护）、tar、gz、bz2、xz、tgz、tbz2、tar.xz |
+| 编辑        | 未加密的 zip、7z、tar、tar.gz、tar.bz2、tar.xz |
 | 创建        | zip（可选 AES-256 加密）、7z、tar、tar.gz、tar.bz2、tar.xz              |
 
 ## 系统要求
@@ -67,10 +69,10 @@ xcodebuild -project HiZip.xcodeproj -scheme HiZip -configuration Debug -destinat
 构建本地 DMG（版本号必须使用 `X.Y.Z` 格式）：
 
 ```bash
-./Scripts/build-dmg.sh 0.9.8
+./Scripts/build-dmg.sh 0.10.0
 ```
 
-发布流程由 `.github/workflows/release.yml` 驱动。推送形如 `v0.9.8` 的 tag 后，Actions 会校验项目版本和双语更新日志，构建 DMG 并创建 GitHub Release。
+发布流程由 `.github/workflows/release.yml` 驱动。推送形如 `v0.10.0` 的 tag 后，Actions 会校验项目版本和双语更新日志，构建 DMG 并创建 GitHub Release。
 
 ## 安装提示
 

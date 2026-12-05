@@ -8,7 +8,7 @@
 
 ## About
 
-HiZip is a macOS archive utility for browsing, previewing, extracting, and creating archives.
+HiZip is a macOS archive utility for browsing, previewing, editing, extracting, and creating archives.
 
 ## Download
 
@@ -24,6 +24,7 @@ xattr -d com.apple.quarantine /Applications/HiZip.app
 
 - **Browse without extracting**: Open an archive and browse its contents like Finder—no need to extract it first.
 - **Quick preview**: Select a file to preview it, or press Space for a quick look.
+- **Edit supported archives**: Add, move, rename, and delete items, or create named folders without extracting the archive first. Changes saved in external editors can be written back.
 - **Extract what you need**: Extract everything or just selected files, or drag files out directly.
 - **Create archives**: Drag in files to create an archive, organize its contents, and add a password.
 - **Convenient workflow**: Compress and extract from Finder’s right-click menu, with multiple languages and common settings.
@@ -50,6 +51,7 @@ xattr -d com.apple.quarantine /Applications/HiZip.app
 | Operation        | Formats                                                             |
 | ---------------- | ------------------------------------------------------------------- |
 | Browse / Extract | zip, 7z, rar / RAR 5 (including password-protected archives), tar, gz, bz2, xz, tgz, tbz2, tar.xz |
+| Edit             | Unencrypted zip, 7z, tar, tar.gz, tar.bz2, tar.xz |
 | Create           | zip (optional AES-256 encryption), 7z, tar, tar.gz, tar.bz2, tar.xz |
 
 ## System Requirements
@@ -67,10 +69,10 @@ xcodebuild -project HiZip.xcodeproj -scheme HiZip -configuration Debug -destinat
 Build a local DMG (the version must use the `X.Y.Z` format):
 
 ```bash
-./Scripts/build-dmg.sh 0.9.8
+./Scripts/build-dmg.sh 0.10.0
 ```
 
-Releases are driven by `.github/workflows/release.yml`. Pushing a tag such as `v0.9.8` validates the project version and bilingual changelogs, builds the DMG, and creates a GitHub Release.
+Releases are driven by `.github/workflows/release.yml`. Pushing a tag such as `v0.10.0` validates the project version and bilingual changelogs, builds the DMG, and creates a GitHub Release.
 
 ## Installation Note
 

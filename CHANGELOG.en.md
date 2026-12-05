@@ -4,6 +4,14 @@ All notable changes to HiZip are documented in this file.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-05
+
+- Redesigned the welcome, archive browser, and archive creation screens. Browsing and creation now share a layout for the sidebar, file list, and preview pane. Choose System, Light, or Dark appearance in Settings.
+- Edit unencrypted ZIP, 7z, and TAR archives, including gzip-, bzip2-, and xz-compressed TAR. Drag files in or out, move, delete, or rename items, and name folders as you create them.
+- Save changes from an external editor back into supported archives. If the archive changes on disk before write-back, HiZip stops and retains the edited copy.
+- Treat macOS packages such as `.app` bundles as single items rather than expandable folders.
+- Updated the app icon and captured separate screenshots for the English and Simplified Chinese READMEs.
+
 ## [0.9.8] - 2026-09-20
 
 - Added an XADMaster backend for encrypted RAR / RAR 5 browsing, previews, and extraction.
