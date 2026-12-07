@@ -4,6 +4,13 @@ All notable changes to HiZip are documented in this file.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-07
+
+- Added a Finder archive wheel for background compression, browsing, and extraction to a chosen folder. Compress saves an automatically named archive next to the selection.
+- Added in-app shortcut recording and optional modifier double-tap. Keyboard triggers require Accessibility permission; the Finder Services entry does not. Physical-key double-tap behavior has not been verified across macOS versions; use the recorded shortcut or Services if it does not respond.
+- Long filenames and paths use a middle ellipsis when needed, keeping the beginning and end visible. Action labels no longer add decorative ellipses.
+- Standardized the English and Simplified Chinese READMEs and kept their localized screenshots.
+
 ## [0.10.0] - 2026-12-05
 
 - Redesigned the welcome, archive browser, and archive creation screens. Browsing and creation now share a layout for the sidebar, file list, and preview pane. Choose System, Light, or Dark appearance in Settings.

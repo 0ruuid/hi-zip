@@ -279,7 +279,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.10.0;
+				MARKETING_VERSION = 0.11.0;
 				OTHER_LDFLAGS = "-larchive";
 				PRODUCT_BUNDLE_IDENTIFIER = com.hiusers.hizip.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -305,7 +305,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.10.0;
+				MARKETING_VERSION = 0.11.0;
 				OTHER_LDFLAGS = "-larchive";
 				PRODUCT_BUNDLE_IDENTIFIER = com.hiusers.hizip.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
