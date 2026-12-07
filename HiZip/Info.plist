@@ -254,6 +254,38 @@
 				<string>org.tukaani.xz-tar-archive</string>
 			</array>
 		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>HiZip Archive Wheel</string>
+				<key>en</key>
+				<string>HiZip Archive Wheel</string>
+				<key>zh-Hans</key>
+				<string>HiZip 归档轮盘</string>
+				<key>zh-Hant</key>
+				<string>HiZip 歸檔輪盤</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>showArchiveWheel</string>
+			<key>NSPortName</key>
+			<string>HiZip</string>
+			<key>NSRequiredContext</key>
+			<dict>
+				<key>NSApplicationIdentifier</key>
+				<string>com.apple.finder</string>
+				<key>NSTextContent</key>
+				<string>FilePath</string>
+			</dict>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>public.item</string>
+			</array>
+			<key>NSSendTypes</key>
+			<array>
+				<string>NSFilenamesPboardType</string>
+			</array>
+		</dict>
 	</array>
 	<key>CFBundleDocumentTypes</key>
 	<array>

@@ -273,6 +273,7 @@ extension ComposerOutline {
             case "name":
                 let cell = outlineView.makeView(withIdentifier: .init("NameCell"), owner: nil) as? NSTableCellView ?? Self.makeNameCell()
                 cell.textField?.stringValue = node.name
+                cell.toolTip = node.name
                 if node.isFolder {
                     cell.imageView?.image = NSWorkspace.shared.icon(for: .folder)
                 } else if let url = node.source {
@@ -293,7 +294,7 @@ extension ComposerOutline {
             imageView.translatesAutoresizingMaskIntoConstraints = false
             let textField = NSTextField(labelWithString: "")
             textField.translatesAutoresizingMaskIntoConstraints = false
-            textField.lineBreakMode = .byTruncatingTail
+            textField.lineBreakMode = .byTruncatingMiddle
             cell.addSubview(imageView)
             cell.addSubview(textField)
             cell.imageView = imageView
@@ -315,6 +316,7 @@ extension ComposerOutline {
                 let cell = NSTableCellView()
                 cell.identifier = .init(identifier)
                 let textField = NSTextField(labelWithString: "")
+                textField.lineBreakMode = .byClipping
                 textField.translatesAutoresizingMaskIntoConstraints = false
                 cell.addSubview(textField)
                 cell.textField = textField

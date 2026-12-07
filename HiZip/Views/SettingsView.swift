@@ -10,6 +10,7 @@ struct SettingsView: View {
         case compression
         case preview
         case notifications
+        case archiveWheel
 
         var id: String { rawValue }
 
@@ -21,6 +22,7 @@ struct SettingsView: View {
             case .compression: return "square.and.arrow.up"
             case .preview: return "eye"
             case .notifications: return "bell"
+            case .archiveWheel: return "circle.dashed"
             }
         }
 
@@ -115,6 +117,8 @@ struct SettingsView: View {
                 }
             }
             .formStyle(.grouped)
+        case .archiveWheel:
+            ArchiveWheelSettings()
         case .notifications:
             Form {
                 Section(settings.tr("settings.notifications")) {

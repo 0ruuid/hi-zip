@@ -335,7 +335,7 @@ extension ArchiveOutline {
             imageView.translatesAutoresizingMaskIntoConstraints = false
             let textField = NSTextField(labelWithString: "")
             textField.translatesAutoresizingMaskIntoConstraints = false
-            textField.lineBreakMode = .byTruncatingTail
+            textField.lineBreakMode = .byTruncatingMiddle
             cell.addSubview(imageView)
             cell.addSubview(textField)
             cell.imageView = imageView
@@ -357,7 +357,7 @@ extension ArchiveOutline {
                 let cell = NSTableCellView()
                 cell.identifier = .init(identifier)
                 let textField = NSTextField(labelWithString: "")
-                textField.lineBreakMode = .byTruncatingTail
+                textField.lineBreakMode = .byClipping
                 textField.translatesAutoresizingMaskIntoConstraints = false
                 cell.addSubview(textField)
                 cell.textField = textField

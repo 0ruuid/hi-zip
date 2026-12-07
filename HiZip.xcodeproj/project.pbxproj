@@ -13,6 +13,7 @@
 		A20000000000000000000012 /* ArchiveFormatTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchiveFormatTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000013 /* ArchivePathTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchivePathTests.swift; sourceTree = "<group>"; };
 		A30000000000000000000002 /* RarArchiveToolTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RarArchiveToolTests.swift; sourceTree = "<group>"; };
+		A30000000000000000000004 /* ArchiveWheelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchiveWheelTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXBuildFile section */
@@ -20,6 +21,7 @@
 		A20000000000000000000002 /* ArchiveFormatTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000012 /* ArchiveFormatTests.swift */; };
 		A20000000000000000000003 /* ArchivePathTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000013 /* ArchivePathTests.swift */; };
 		A30000000000000000000003 /* RarArchiveToolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000002 /* RarArchiveToolTests.swift */; };
+		A30000000000000000000005 /* ArchiveWheelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000004 /* ArchiveWheelTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -71,6 +73,7 @@
 				A20000000000000000000011 /* ArchiveEngineTests.swift */,
 				A20000000000000000000012 /* ArchiveFormatTests.swift */,
 				A20000000000000000000013 /* ArchivePathTests.swift */,
+				A30000000000000000000004 /* ArchiveWheelTests.swift */,
 				A30000000000000000000002 /* RarArchiveToolTests.swift */,
 			);
 			path = HiZipTests;
@@ -223,6 +226,7 @@
 				A20000000000000000000001 /* ArchiveEngineTests.swift in Sources */,
 				A20000000000000000000002 /* ArchiveFormatTests.swift in Sources */,
 				A20000000000000000000003 /* ArchivePathTests.swift in Sources */,
+				A30000000000000000000005 /* ArchiveWheelTests.swift in Sources */,
 				A30000000000000000000003 /* RarArchiveToolTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

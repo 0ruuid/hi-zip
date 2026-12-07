@@ -16,7 +16,6 @@ struct SidebarView: View {
                         .padding(.horizontal, 8)
                         .frame(height: 30)
                         .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 9))
-                        .lineLimit(1)
                         .help(url.lastPathComponent)
                 }
                 Button {
@@ -74,6 +73,8 @@ private struct TaskRow: View {
                     .font(.callout)
                     .fontWeight(.medium)
                     .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(task.name)
                 statusDetail
             }
             .padding(.vertical, 2)
@@ -96,15 +97,18 @@ private struct TaskRow: View {
                     .controlSize(.small)
             }
         case .done(let count):
-            Text(settings.tr("task.done", Int64(count), task.destination.lastPathComponent))
+            let detail = settings.tr("task.done", Int64(count), task.destination.lastPathComponent)
+            Text(detail)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+                .truncationMode(.middle)
+                .help(detail)
         case .failed(let message):
             Text(settings.tr("task.failed", message))
                 .font(.caption)
                 .foregroundStyle(.red)
-                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

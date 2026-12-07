@@ -84,7 +84,6 @@ final class AppState {
     private var itemSizes: [String: Int64] = [:]
     private var archivePassword: String?
     private var composerAccessedURLs = Set<URL>()
-    private var pendingExtractAfterOpen = false
 
     // MARK: - Quick actions (Finder extension)
 
@@ -117,8 +116,7 @@ final class AppState {
         guard !urls.isEmpty else { return }
         Task { @MainActor in
             for url in urls {
-                pendingExtractAfterOpen = true
-                await load(url: url)
+                await load(url: url, extractInto: url.deletingLastPathComponent())
             }
         }
     }
@@ -271,7 +269,7 @@ final class AppState {
     }
 
     @MainActor
-    private func load(url: URL) async {
+    private func load(url: URL, extractInto destination: URL? = nil) async {
         guard !isLoading, !isEditingArchive else { return }
         isLoading = true
         errorMessage = nil
@@ -295,17 +293,13 @@ final class AppState {
             previewURL = nil
             QuickLookPanelController.shared.update(url: nil)
             cleanupPreviewTempDir()
-            if pendingExtractAfterOpen {
-                pendingExtractAfterOpen = false
-                if let accessURL = FolderAccess.requestWriteAccess(to: url.deletingLastPathComponent()),
-                   let extractionTask = extract(to: url.deletingLastPathComponent(), accessURL: accessURL) {
-                    await extractionTask.value
-                }
+            if let destination, let accessURL = FolderAccess.requestWriteAccess(to: destination),
+               let extractionTask = extract(to: destination, accessURL: accessURL) {
+                await extractionTask.value
             }
         } catch {
             HiZipLogger.failure(error, operation: "load")
             if accessing { url.stopAccessingSecurityScopedResource() }
-            pendingExtractAfterOpen = false
             if let e = error as? HiZipError, case .cancelled = e {
             } else {
                 errorMessage = error.localizedDescription
@@ -912,14 +906,32 @@ final class AppState {
 
     @MainActor
     func extractWithPanel(paths: [String]? = nil) {
+        guard let dest = selectExtractionFolder() else { return }
+        extract(to: dest, paths: paths)
+    }
+
+    @MainActor
+    func extractArchivesWithPanel(_ urls: [URL]) {
+        guard let first = urls.first,
+              let dest = selectExtractionFolder(startingAt: first.deletingLastPathComponent()) else { return }
+        Task { @MainActor in
+            for url in urls {
+                await load(url: url, extractInto: dest)
+                if errorMessage != nil { break }
+            }
+        }
+    }
+
+    @MainActor
+    private func selectExtractionFolder(startingAt directory: URL? = nil) -> URL? {
         let panel = NSOpenPanel()
+        panel.directoryURL = directory
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.prompt = AppSettings.shared.tr("extract.panel_prompt")
         panel.message = AppSettings.shared.tr("extract.panel_message")
-        guard panel.runModal() == .OK, let dest = panel.url else { return }
-        extract(to: dest, paths: paths)
+        return panel.runModal() == .OK ? panel.url : nil
     }
 
     private func extractTotal(paths: [String]?) -> Int64 {

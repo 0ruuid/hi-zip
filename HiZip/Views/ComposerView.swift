@@ -36,13 +36,15 @@ struct ComposerView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(settings.tr("composer.title"))
                         .font(.headline)
-                    Text(settings.tr("composer.save_to", composer.destination.deletingLastPathComponent().path(percentEncoded: false)))
+                    let destination = settings.tr("composer.save_to", composer.destination.deletingLastPathComponent().path(percentEncoded: false))
+                    Text(destination)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
-                        .truncationMode(.head)
+                        .truncationMode(.middle)
+                        .help(destination)
                 }
-                Spacer()
+                Spacer(minLength: 0)
                 if composer.password != nil {
                     Label(settings.tr("archive.encrypted"), systemImage: "lock.fill")
                         .font(.caption)

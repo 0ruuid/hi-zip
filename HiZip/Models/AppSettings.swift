@@ -86,6 +86,15 @@ final class AppSettings {
     var quickLookWithSpace: Bool { didSet { defaults.set(quickLookWithSpace, forKey: Keys.quickLookWithSpace) } }
     var showPreviewPane: Bool { didSet { defaults.set(showPreviewPane, forKey: Keys.showPreviewPane) } }
     var notifyOnCompletion: Bool { didSet { defaults.set(notifyOnCompletion, forKey: Keys.notifyOnCompletion) } }
+    var wheelTrigger: ArchiveWheelTrigger {
+        didSet { defaults.set(wheelTrigger.rawValue, forKey: Keys.wheelTrigger) }
+    }
+
+    var wheelShortcut: ArchiveWheelKey? {
+        didSet { defaults.set(wheelShortcut.flatMap { try? JSONEncoder().encode($0) }, forKey: Keys.wheelShortcut) }
+    }
+
+    var hasWheelKeyboardTrigger: Bool { wheelTrigger != .off || wheelShortcut != nil }
 
     private let defaults = UserDefaults.standard
 
@@ -103,6 +112,8 @@ final class AppSettings {
         static let quickLookWithSpace = "quickLookWithSpace"
         static let showPreviewPane = "showPreviewPane"
         static let notifyOnCompletion = "notifyOnCompletion"
+        static let wheelTrigger = "archiveWheelTrigger"
+        static let wheelShortcut = "archiveWheelShortcut"
     }
 
     private init() {
@@ -119,6 +130,8 @@ final class AppSettings {
         quickLookWithSpace = defaults.object(forKey: Keys.quickLookWithSpace) as? Bool ?? true
         showPreviewPane = defaults.object(forKey: Keys.showPreviewPane) as? Bool ?? true
         notifyOnCompletion = defaults.object(forKey: Keys.notifyOnCompletion) as? Bool ?? true
+        wheelTrigger = ArchiveWheelTrigger(rawValue: defaults.string(forKey: Keys.wheelTrigger) ?? "") ?? .off
+        wheelShortcut = defaults.data(forKey: Keys.wheelShortcut).flatMap { try? JSONDecoder().decode(ArchiveWheelKey.self, from: $0) }
     }
 
     var compressionFilter: CompressionFilter {

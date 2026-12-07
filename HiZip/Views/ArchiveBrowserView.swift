@@ -32,20 +32,20 @@ struct ArchiveBrowserView: View {
                 Divider()
                 HStack {
                     Text(settings.tr("browser.file_count", Int64(document.fileCount), ByteCountFormatter.string(fromByteCount: document.totalSize, countStyle: .file)))
+                        .lineLimit(1)
                     Spacer(minLength: 8)
                     if state.isEditingArchive {
                         ProgressView().controlSize(.small)
-                        Text(settings.tr("edit.saving"))
+                        Text(settings.tr("edit.saving")).fixedSize()
                     } else if !document.isEditable {
-                        Text(settings.tr("edit.read_only_label")).help(settings.tr("edit.read_only"))
+                        Text(settings.tr("edit.read_only_label")).fixedSize().help(settings.tr("edit.read_only"))
                     }
                     if !state.selection.isEmpty {
-                        Text(settings.tr("browser.selected_count", Int64(state.selection.count)))
+                        Text(settings.tr("browser.selected_count", Int64(state.selection.count))).fixedSize()
                     }
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
                 .padding(.horizontal, 12)
                 .frame(height: 28)
             }

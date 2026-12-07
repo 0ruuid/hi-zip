@@ -8,56 +8,70 @@ final class QuickActionServiceProvider: NSObject {
 
     weak var state: AppState?
     var appLaunchedAt = Date.distantPast
+    var defaultLaunch = true
 
     private var isHeadlessLaunch: Bool {
-        Date().timeIntervalSince(appLaunchedAt) < 5
-            && !NSApp.windows.contains { $0.isVisible }
+        !defaultLaunch && Date().timeIntervalSince(appLaunchedAt) < 5
     }
 
     @objc func compressWithHiZip(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
-        handle(pboard, activate: false) { state, urls in
-            state.quickActionCompress(urls)
-        }
+        let urls = Self.fileURLs(from: pboard)
+        Task { @MainActor in self.compress(urls) }
     }
 
     @objc func extractWithHiZip(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
-        handle(pboard, activate: false) { state, urls in
+        let urls = Self.fileURLs(from: pboard)
+        Task { @MainActor in
+            guard !urls.isEmpty else { return }
             let archives = urls.filter {
                 !((try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false)
             }
-            state.quickActionExtract(archives)
+            self.runInBackground(headless: self.isHeadlessLaunch) { $0.quickActionExtract(archives) }
         }
     }
 
-    private func handle(_ pboard: NSPasteboard, activate: Bool, action: @MainActor @escaping (AppState, [URL]) -> Void) {
+    @objc func showArchiveWheel(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        let urls = Self.fileURLs(from: pboard)
+        Task { @MainActor in
+            // A service can launch the app before SwiftUI creates its first scene.
+            let backgroundLaunch = self.isHeadlessLaunch
+            ArchiveWheelController.shared.show(urls, backgroundLaunch: backgroundLaunch)
+            if backgroundLaunch && ArchiveWheelController.shared.isVisible { self.hideStartupWindows() }
+        }
+    }
+
+    private static func fileURLs(from pboard: NSPasteboard) -> [URL] {
         var urls = pboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
         if urls.isEmpty, let paths = pboard.propertyList(forType: NSPasteboard.PasteboardType("NSFilenamesPboardType")) as? [String] {
             urls = paths.map { URL(fileURLWithPath: $0) }
         }
+        return urls
+    }
+
+    @MainActor
+    func compress(_ urls: [URL], backgroundLaunch: Bool = false) {
         guard !urls.isEmpty else { return }
-        Task { @MainActor in
-            guard let state else { return }
-            if activate { NSApp.activate(ignoringOtherApps: true) }
-            let headless = isHeadlessLaunch
-            logger.notice("service action, urls=\(urls.count), headless=\(headless)")
-            if headless {
-                NSApp.setActivationPolicy(.accessory)
-                closeAllWindowsSoon()
-            }
-            action(state, urls)
-            if headless {
-                quitWhenTasksFinish(state)
-            }
+        runInBackground(headless: backgroundLaunch || isHeadlessLaunch) { $0.quickActionCompress(urls) }
+    }
+
+    @MainActor
+    private func runInBackground(headless: Bool, action: (AppState) -> Void) {
+        guard let state else { return }
+        if headless && !AppSettings.shared.hasWheelKeyboardTrigger {
+            NSApp.setActivationPolicy(.accessory)
+            hideStartupWindows()
+            action(state)
+            quitWhenTasksFinish(state)
+        } else {
+            action(state)
         }
     }
 
     @MainActor
-    private func closeAllWindowsSoon() {
-        NSApp.windows.forEach { $0.close() }
-        Task {
-            try? await Task.sleep(for: .milliseconds(500))
-            NSApp.windows.forEach { $0.close() }
-        }
+    private func hideStartupWindows() {
+        // Preserve the wheel and any password/authorization dialog. Ordering out a
+        // startup window also avoids terminating SwiftUI before the action runs.
+        NSApp.windows.filter { !($0 is NSPanel) }.forEach { $0.orderOut(nil) }
     }
 
     @MainActor

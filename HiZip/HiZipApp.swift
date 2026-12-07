@@ -4,7 +4,18 @@ import UserNotifications
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        sender.activationPolicy() != .accessory
+        sender.activationPolicy() != .accessory && !AppSettings.shared.hasWheelKeyboardTrigger &&
+            !ArchiveWheelController.shared.isPresentingWorkspace &&
+            !ArchiveWheelController.shared.isVisible
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        QuickActionServiceProvider.shared.defaultLaunch = (notification.userInfo?[NSApplication.launchIsDefaultUserInfoKey] as? Bool) ?? true
+        ArchiveWheelShortcut.shared.configure()
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        ArchiveWheelShortcut.shared.configure()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -25,9 +36,13 @@ extension FocusedValues {
 
 private struct ArchiveWindowRoot: View {
     @State private var state = AppState()
+    var wheelRequestID: String? = nil
 
     var body: some View {
         ContentView()
+            .task(id: wheelRequestID) {
+                if let wheelRequestID { ArchiveWheelController.shared.handle(wheelRequestID, in: state) }
+            }
             .environment(state)
             .focusedSceneValue(\.openArchiveAction) {
                 state.showImporter = true
@@ -38,8 +53,12 @@ private struct ArchiveWindowRoot: View {
 private struct ArchiveCommands: Commands {
     let settings: AppSettings
     @FocusedValue(\.openArchiveAction) private var openArchive
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        // Commands have the scene environment even on a windowless Services launch.
+        let openWindow = openWindow
+        let _ = ArchiveWheelController.shared.openWorkspace = { openWindow(id: "archive-workspace", value: $0) }
         CommandGroup(replacing: .newItem) {
             Button(settings.tr("menu.open_archive")) {
                 openArchive?()
@@ -69,8 +88,8 @@ struct HiZipApp: App {
     }
 
     var body: some Scene {
-        WindowGroup {
-            ArchiveWindowRoot()
+        WindowGroup(id: "archive-workspace", for: String.self) { $requestID in
+            ArchiveWindowRoot(wheelRequestID: requestID)
                 .environment(settings)
         }
         .windowStyle(.hiddenTitleBar)
