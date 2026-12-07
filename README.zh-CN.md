@@ -1,95 +1,74 @@
 <p align="center">
-  <img src="./assets/readme/hero2.svg" width="100%" alt="HiZip —— macOS 压缩包工具：不解压，直接浏览压缩包内容">
+  <img src="./assets/readme/hero2.svg" width="100%" alt="HiZip — macOS 压缩包工具">
 </p>
 
-<p align="center">
-  <a href="./README.md">English</a> · <strong>简体中文</strong>
-</p>
+# HiZip
 
-## 简介
+在 macOS 上浏览、预览、编辑和解压压缩包，无需先解压全部内容。
 
-HiZip 是一款 macOS 压缩包工具，支持浏览、预览、编辑、解压和创建压缩包。
+[English](./README.md) · **简体中文** · [下载 DMG](https://github.com/0ruuid/hi-zip/releases/latest) · [更新日志](./CHANGELOG.md)
 
-## 下载
-
-[下载最新 DMG](https://github.com/0ruuid/hi-zip/releases/latest) · [查看所有 Release](https://github.com/0ruuid/hi-zip/releases)
-
-HiZip 目前提供 macOS 14 或更高版本的 DMG。未签名版本首次打开时，请在 Finder 中右键点击应用并选择“打开”；如果仍被 Gatekeeper 拦截，可在“系统设置 → 隐私与安全性”中确认打开。也可以执行：
-
-```bash
-xattr -d com.apple.quarantine /Applications/HiZip.app
-```
-
-## 功能
-
-- **免解压浏览**：打开压缩包即可像访达一样浏览内容，无需先解压
-- **快速预览**：选中文件即可预览，也可以按空格键快速查看
-- **直接编辑归档**：在支持的压缩包中添加、移动、重命名和删除项目，或新建并命名文件夹。外部编辑器保存的修改也可写回归档。
-- **按需解压**：解压全部内容或只选择需要的文件，也可以直接拖出
-- **创建压缩包**：拖入文件即可创建压缩包，支持整理内容和设置密码
-- **便捷操作**：支持在访达中右键压缩与解压，并提供多语言和常用设置
-
-## 展示
-
-![HiZip 浅色浏览界面：展开压缩包内的文件夹，并在右侧预览文本文件](./assets/readme/app/browser-light-zh-CN.png)
+![HiZip 浅色界面中的压缩包文件列表与文本预览](./assets/readme/app/browser-light-zh-CN.png)
 
 <details>
-<summary>更多截图：深色模式与创建压缩包</summary>
+<summary>更多截图</summary>
 
-### 浏览压缩包 · 深色模式
+**浏览压缩包 · 深色模式**
 
-![HiZip 深色浏览界面，显示归档文件列表与预览区](./assets/readme/app/browser-dark-zh-CN.png)
+![HiZip 深色浏览界面与右侧预览区](./assets/readme/app/browser-dark-zh-CN.png)
 
-### 创建压缩包
+**创建压缩包**
 
-![HiZip 创建压缩包界面，显示待压缩文件和归档格式选项](./assets/readme/app/create-dark-zh-CN.png)
+![HiZip 创建压缩包界面中的待压缩文件与格式选项](./assets/readme/app/create-dark-zh-CN.png)
 
 </details>
 
+## 安装
+
+1. 下载 [DMG](https://github.com/0ruuid/hi-zip/releases/latest)，打开后将 HiZip 拖到「应用程序」。
+2. 从「应用程序」打开 HiZip。GitHub 上的 DMG 未经 Apple 公证；首次打开若收到系统警告，请参阅 [Apple 的说明](https://support.apple.com/zh-cn/102445)。
+
+**系统要求：macOS 14 或更高版本。**
+
+## 主要功能
+
+- **免解压浏览和预览**：直接查看压缩包内容，按空格使用快速查看。
+- **直接编辑支持的归档**：添加、移动、重命名、删除项目或新建文件夹，也可以将外部应用保存的修改写回归档。
+- **按需解压**：只提取需要的文件，或直接拖出；`.app` 等 macOS 软件包作为整体处理。
+- **创建压缩包**：从文件或文件夹创建，支持选择格式和为 ZIP 设置密码。
+
+## 访达与归档轮盘
+
+在访达选中文件后，选择「**服务 → HiZip 归档轮盘**」。用方向键选择，回车或点击确认，Esc 取消。
+
+| 操作 | 结果 |
+| --- | --- |
+| 压缩 | 在所选项目旁自动命名并创建压缩包，不打开主窗口。 |
+| 浏览 | 在 HiZip 中打开单个压缩包。 |
+| 解压 | 选择解压目标文件夹。 |
+
+在「**HiZip → 设置 → 归档轮盘**」可录入快捷键或选择双击修饰键。两种键盘触发都需要辅助功能权限，在 HiZip 运行且访达位于前台时生效。通过访达「服务」呼出轮盘不需要此权限。
+
 ## 支持格式
 
-| 操作        | 格式                                                                    |
-| ----------- | ----------------------------------------------------------------------- |
-| 浏览 / 解压 | zip、7z、rar / RAR 5（含密码保护）、tar、gz、bz2、xz、tgz、tbz2、tar.xz |
-| 编辑        | 未加密的 zip、7z、tar、tar.gz、tar.bz2、tar.xz |
-| 创建        | zip（可选 AES-256 加密）、7z、tar、tar.gz、tar.bz2、tar.xz              |
-
-## 系统要求
-
-macOS 14 或更高版本
+| 操作 | 格式 |
+| --- | --- |
+| 浏览 / 解压 | ZIP、7z、RAR / RAR 5（含密码保护）、TAR、GZ、BZ2、XZ、TGZ、TBZ2、TAR.XZ |
+| 编辑 | 未加密的 ZIP、7z、TAR、TAR.GZ、TAR.BZ2、TAR.XZ |
+| 创建 | ZIP（可选 AES-256 加密）、7z、TAR、TAR.GZ、TAR.BZ2、TAR.XZ |
 
 ## 开发
 
-需要 Xcode 16.4 或更高版本。直接构建 App：
+需要 Xcode 16.4 或更高版本。运行测试：
 
 ```bash
-xcodebuild -project HiZip.xcodeproj -scheme HiZip -configuration Debug -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
+xcodebuild test -project HiZip.xcodeproj -scheme HiZip -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
 ```
 
-构建本地 DMG（版本号必须使用 `X.Y.Z` 格式）：
+安装 `create-dmg` 后，运行 `./Scripts/build-dmg.sh 0.11.0` 可构建本地安装包。[发布工作流](./.github/workflows/release.yml) 从 `vX.Y.Z` 标签构建 DMG 和 SHA-256 校验文件。
 
-```bash
-./Scripts/build-dmg.sh 0.10.0
-```
+HiZip 使用 SwiftUI 和 AppKit。归档读写基于 libarchive，RAR 和 RAR 5 由内置的 XADMaster 工具处理。
 
-发布流程由 `.github/workflows/release.yml` 驱动。推送形如 `v0.10.0` 的 tag 后，Actions 会校验项目版本和双语更新日志，构建 DMG 并创建 GitHub Release。
+## 许可证与反馈
 
-## 安装提示
-
-HiZip 目前未使用 Apple Developer ID 签名或公证。首次打开时如被 macOS 拦截，请在 Finder 中右键点击 HiZip，选择“打开”，再按系统提示确认即可。
-
-## 架构
-
-- `HiZip/Core/ArchiveEngine.swift`：基于 libarchive 的归档读写核心；RAR / RAR 5 由内置 XADMaster helper 处理。
-- `HiZip/Core/ArchiveService.swift`：统一归档、临时解压和预览文件服务边界。
-- `HiZip/Core/ArchivePath.swift`：安全路径规范化、选择去重和拖出路径计算。
-- `HiZip/Models/AppState.swift` 与 `HiZip/Views/`：主线程 UI 状态和界面编排。
-- `HiZipTests/`：格式识别、路径处理和归档读写测试。
-
-## 许可证
-
-HiZip 使用 Apache License 2.0 开源。libarchive、XADMaster 和 UniversalDetector 的许可说明见 [`THIRD-PARTY-NOTICES.md`](./THIRD-PARTY-NOTICES.md)。
-
-## 反馈
-
-[提交 Issue](../../issues)
+[Apache License 2.0](./LICENSE) · [第三方许可](./THIRD-PARTY-NOTICES.md) · [提交问题](https://github.com/0ruuid/hi-zip/issues)

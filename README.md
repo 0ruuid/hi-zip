@@ -1,95 +1,74 @@
 <p align="center">
-  <img src="./assets/readme/hero.svg" width="100%" alt="HiZip —— macOS archive tool: browse archive contents without extracting">
+  <img src="./assets/readme/hero.svg" width="100%" alt="HiZip — macOS archive utility">
 </p>
 
-<p align="center">
-  <strong>English</strong> · <a href="./README.zh-CN.md">简体中文</a>
-</p>
+# HiZip
 
-## About
+Browse, preview, edit, and extract archives on macOS without unpacking everything first.
 
-HiZip is a macOS archive utility for browsing, previewing, editing, extracting, and creating archives.
+**English** · [简体中文](./README.zh-CN.md) · [Download DMG](https://github.com/0ruuid/hi-zip/releases/latest) · [Changelog](./CHANGELOG.en.md)
 
-## Download
-
-[Download the latest DMG](https://github.com/0ruuid/hi-zip/releases/latest) · [Browse all Releases](https://github.com/0ruuid/hi-zip/releases)
-
-HiZip currently provides a DMG for macOS 14 or later. The unsigned build may be blocked by Gatekeeper on first launch. In Finder, right-click the app and choose “Open”; if needed, confirm it under “System Settings → Privacy & Security”. You can also run:
-
-```bash
-xattr -d com.apple.quarantine /Applications/HiZip.app
-```
-
-## Features
-
-- **Browse without extracting**: Open an archive and browse its contents like Finder—no need to extract it first.
-- **Quick preview**: Select a file to preview it, or press Space for a quick look.
-- **Edit supported archives**: Add, move, rename, and delete items, or create named folders without extracting the archive first. Changes saved in external editors can be written back.
-- **Extract what you need**: Extract everything or just selected files, or drag files out directly.
-- **Create archives**: Drag in files to create an archive, organize its contents, and add a password.
-- **Convenient workflow**: Compress and extract from Finder’s right-click menu, with multiple languages and common settings.
-
-## Showcase
-
-![HiZip archive browser in light mode, with a folder expanded and a text file previewed](./assets/readme/app/browser-light.png)
+![HiZip showing an archive file list and text preview in light mode](./assets/readme/app/browser-light.png)
 
 <details>
-<summary>More screenshots: dark mode and archive creation</summary>
+<summary>More screenshots</summary>
 
-### Archive Browser · Dark Mode
+**Archive browser · Dark mode**
 
-![HiZip archive browser in dark mode with the file list and preview pane](./assets/readme/app/browser-dark.png)
+![HiZip archive browser and preview pane in dark mode](./assets/readme/app/browser-dark.png)
 
-### Create an Archive
+**Create an archive**
 
-![HiZip archive creation window showing the files to compress and the archive format selector](./assets/readme/app/create-dark.png)
+![HiZip archive creation window showing the files and format selector](./assets/readme/app/create-dark.png)
 
 </details>
 
-## Supported Formats
+## Install
 
-| Operation        | Formats                                                             |
-| ---------------- | ------------------------------------------------------------------- |
-| Browse / Extract | zip, 7z, rar / RAR 5 (including password-protected archives), tar, gz, bz2, xz, tgz, tbz2, tar.xz |
-| Edit             | Unencrypted zip, 7z, tar, tar.gz, tar.bz2, tar.xz |
-| Create           | zip (optional AES-256 encryption), 7z, tar, tar.gz, tar.bz2, tar.xz |
+1. Download the [DMG](https://github.com/0ruuid/hi-zip/releases/latest), open it, and drag HiZip to Applications.
+2. Open HiZip from Applications. The GitHub DMG is not notarized; if macOS warns on first launch, see [Apple’s guidance](https://support.apple.com/en-us/102445).
 
-## System Requirements
+**Requires macOS 14 or later.**
 
-macOS 14 or later
+## What you can do
+
+- **Browse and preview** files without extracting the archive. Press Space for Quick Look.
+- **Edit supported archives**: add, move, rename, or delete items, create folders, and save edits from external apps back into the archive.
+- **Extract only what you need**, or drag files out directly. macOS packages such as `.app` stay together as single items.
+- **Create archives** from files or folders, choose a format, and optionally encrypt ZIP archives.
+
+## Finder and Archive Wheel
+
+Select files in Finder and choose **Services → HiZip Archive Wheel**. Use the arrow keys to select an action, Return or click to confirm, and Esc to cancel.
+
+| Action | Result |
+| --- | --- |
+| Compress | Automatically names the archive and saves it beside the selection, without opening the main window. |
+| Browse | Opens a single archive in HiZip. |
+| Extract | Lets you choose an output folder. |
+
+In **HiZip → Settings → Archive Wheel**, record a shortcut or choose a modifier to double-tap. Both keyboard triggers need Accessibility permission and work while HiZip is running and Finder is in front. The Finder service does not need Accessibility permission.
+
+## Supported formats
+
+| Operation | Formats |
+| --- | --- |
+| Browse / Extract | ZIP, 7z, RAR / RAR 5 (including password-protected archives), TAR, GZ, BZ2, XZ, TGZ, TBZ2, TAR.XZ |
+| Edit | Unencrypted ZIP, 7z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ |
+| Create | ZIP (optional AES-256 encryption), 7z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ |
 
 ## Development
 
-Xcode 16.4 or later is required. Build the app directly with:
+Requires Xcode 16.4 or later. Run the tests with:
 
 ```bash
-xcodebuild -project HiZip.xcodeproj -scheme HiZip -configuration Debug -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
+xcodebuild test -project HiZip.xcodeproj -scheme HiZip -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
 ```
 
-Build a local DMG (the version must use the `X.Y.Z` format):
+With `create-dmg` installed, build a local installer with `./Scripts/build-dmg.sh 0.11.0`. The [release workflow](./.github/workflows/release.yml) builds the DMG and SHA-256 checksum from a `vX.Y.Z` tag.
 
-```bash
-./Scripts/build-dmg.sh 0.10.0
-```
+HiZip uses SwiftUI and AppKit. Archive I/O uses libarchive, with bundled XADMaster helpers for RAR and RAR 5.
 
-Releases are driven by `.github/workflows/release.yml`. Pushing a tag such as `v0.10.0` validates the project version and bilingual changelogs, builds the DMG, and creates a GitHub Release.
+## License and feedback
 
-## Installation Note
-
-HiZip is currently distributed without Apple Developer ID signing or notarization. If macOS blocks the first launch, right-click HiZip in Finder, choose “Open”, and confirm the system prompt.
-
-## Architecture
-
-- `HiZip/Core/ArchiveEngine.swift`: libarchive-based archive I/O core; bundled XADMaster helpers handle RAR / RAR 5.
-- `HiZip/Core/ArchiveService.swift`: service boundary for archive operations, temporary extraction, and previews.
-- `HiZip/Core/ArchivePath.swift`: safe path normalization, selection deduplication, and drag-out path calculation.
-- `HiZip/Models/AppState.swift` and `HiZip/Views/`: main-thread UI state and presentation orchestration.
-- `HiZipTests/`: format detection, path handling, and archive I/O tests.
-
-## License
-
-HiZip is released under the Apache License 2.0. License notices for libarchive, XADMaster, and UniversalDetector are documented in [`THIRD-PARTY-NOTICES.md`](./THIRD-PARTY-NOTICES.md).
-
-## Feedback
-
-[Submit an Issue](../../issues)
+[Apache License 2.0](./LICENSE) · [Third-party notices](./THIRD-PARTY-NOTICES.md) · [Report an issue](https://github.com/0ruuid/hi-zip/issues)
