@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg"
      width="1200" height="360" viewBox="0 0 1200 360"
      role="img" aria-labelledby="title desc">
-  <title id="title">HiZip</title>
-  <desc id="desc">HiZip 是一款 macOS 压缩包工具：不解压即可浏览目录树、预览文件，右侧为简化的应用浏览界面。</desc>
+  <title id="title">HiZip — 原生 macOS 压缩包工作台</title>
+  <desc id="desc">HiZip 是一款原生 macOS 压缩包工作台：不解压即可浏览目录树、预览文件，编辑支持的归档，并按需解压。</desc>
 
   <defs>
     <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
@@ -22,10 +22,10 @@
     <text x="64" y="92" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
           font-size="17" letter-spacing="3" fill="#A58FA8">MACOS 压缩工具</text>
     <text x="62" y="168" font-size="68" font-weight="700" fill="#F8F2EC">HiZip</text>
-    <text x="64" y="216" font-size="26" fill="#E9DEE7">不解压，直接浏览压缩包。</text>
-    <text x="64" y="252" font-size="19" fill="#9B8B9D">zip / tar / gz / bz2 · Quick Look 预览 · AES-256 加密压缩</text>
+    <text x="64" y="216" font-size="26" fill="#E9DEE7">不解压，直接浏览、编辑和解压。</text>
+    <text x="64" y="252" font-size="19" fill="#9B8B9D">ZIP / 7Z / RAR / TAR · Quick Look · AES-256</text>
     <text x="64" y="304" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
-          font-size="16" fill="#7E6F80">SwiftUI · libarchive · macOS 14+</text>
+          font-size="16" fill="#7E6F80">行内重命名 · 归档轮盘 · macOS 14+</text>
   </g>
 
   <g id="zipper-motif" fill="#3D2E40">
