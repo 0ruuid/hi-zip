@@ -4,6 +4,15 @@ All notable changes to HiZip are documented in this file.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-16
+
+- Reworked the welcome, archive browser, and archive creation screens around a compact top toolbar, with responsive More Actions, preview switching, task access, and improved reopen and Dock behavior.
+- Added a task progress HUD and task list for compression and extraction, covering running, completed, and failed states, Finder reveal, clearing finished tasks, and a Settings toggle for the top-of-screen HUD.
+- Redesigned Settings with System, Light, and Dark appearance previews and expanded localized copy for browsing, extraction, compression, and tasks.
+- Unified Finder Services and Archive Wheel quick actions: Extract now processes each selected archive beside its source archive, including multi-archive background runs; added inline filename-stem selection for rename.
+- Fixed the Settings window from inheriting the archive workspace size migration and being resized to 1200×760.
+- Refreshed the bilingual README guides, banners, and localized screenshots.
+
 ## [0.11.0] - 2026-12-07
 
 - Added a Finder archive wheel for background compression, browsing, and extraction to a chosen folder. Compress saves an automatically named archive next to the selection.
