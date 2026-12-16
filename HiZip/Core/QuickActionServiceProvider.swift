@@ -21,13 +21,7 @@ final class QuickActionServiceProvider: NSObject {
 
     @objc func extractWithHiZip(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
         let urls = Self.fileURLs(from: pboard)
-        Task { @MainActor in
-            guard !urls.isEmpty else { return }
-            let archives = urls.filter {
-                !((try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false)
-            }
-            self.runInBackground(headless: self.isHeadlessLaunch) { $0.quickActionExtract(archives) }
-        }
+        Task { @MainActor in self.extract(urls) }
     }
 
     @objc func showArchiveWheel(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
@@ -52,6 +46,15 @@ final class QuickActionServiceProvider: NSObject {
     func compress(_ urls: [URL], backgroundLaunch: Bool = false) {
         guard !urls.isEmpty else { return }
         runInBackground(headless: backgroundLaunch || isHeadlessLaunch) { $0.quickActionCompress(urls) }
+    }
+
+    @MainActor
+    func extract(_ urls: [URL], backgroundLaunch: Bool = false) {
+        let archives = urls.filter {
+            (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true
+        }
+        guard !archives.isEmpty else { return }
+        runInBackground(headless: backgroundLaunch || isHeadlessLaunch) { $0.quickActionExtract(archives) }
     }
 
     @MainActor

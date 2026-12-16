@@ -9,7 +9,7 @@ final class ArchiveWheelController: NSObject, NSWindowDelegate {
     private var panel: ArchiveWheelPanel?
     private var outsideClick: Any?
     private var ownsBackgroundLaunch = false
-    private var pendingRequest: (id: String, action: ArchiveWheelAction, urls: [URL])?
+    private var pendingRequest: (id: String, url: URL)?
     private var urls = [URL]()
     private var available = Set<ArchiveWheelAction>()
 
@@ -129,15 +129,20 @@ final class ArchiveWheelController: NSObject, NSWindowDelegate {
     private func choose(_ action: ArchiveWheelAction) {
         guard available.contains(action), !urls.isEmpty else { return }
         let files = urls
-        if action == .compress {
+        if action != .browse {
             let backgroundLaunch = ownsBackgroundLaunch
             dismiss(runningInBackground: true)
-            QuickActionServiceProvider.shared.compress(files, backgroundLaunch: backgroundLaunch)
+            let services = QuickActionServiceProvider.shared
+            if action == .compress {
+                services.compress(files, backgroundLaunch: backgroundLaunch)
+            } else {
+                services.extract(files, backgroundLaunch: backgroundLaunch)
+            }
             return
         }
-        guard let openWorkspace else { return }
+        guard let openWorkspace, let archive = files.first else { return }
         let id = UUID().uuidString
-        pendingRequest = (id, action, files)
+        pendingRequest = (id, archive)
         dismiss(openingWorkspace: true)
         NSApp.activate()
         // Give the panel's key/resign notifications a chance to settle before
@@ -148,12 +153,7 @@ final class ArchiveWheelController: NSObject, NSWindowDelegate {
     func handle(_ id: String, in state: AppState) {
         guard let request = pendingRequest, request.id == id else { return }
         pendingRequest = nil
-        switch request.action {
-        case .compress: QuickActionServiceProvider.shared.compress(request.urls)
-        case .extract: state.extractArchivesWithPanel(request.urls)
-        case .browse:
-            if let url = request.urls.first { state.open(url: url) }
-        }
+        state.open(url: request.url)
     }
 }
 

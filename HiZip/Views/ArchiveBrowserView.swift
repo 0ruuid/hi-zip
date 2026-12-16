@@ -19,7 +19,6 @@ struct ArchiveBrowserView: View {
                     onNewFolder: { state.newArchiveFolder(into: $0) },
                     editable: document.isEditable && !state.isEditingArchive,
                     onEdit: { state.editArchive($0) },
-                    onRename: { path in ArchiveEditPanels.rename(path) { state.editArchive(.rename(path, to: $0)) } },
                     onDelete: { paths in
                         ArchiveEditPanels.remove(paths, from: document.url.lastPathComponent) { state.editArchive(.delete(paths)) }
                     },

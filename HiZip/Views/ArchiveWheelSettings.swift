@@ -7,6 +7,7 @@ struct ArchiveWheelSettings: View {
 
     @Environment(AppSettings.self) private var settings
     @Environment(\.scenePhase) private var scenePhase
+    @State private var previewSelection = ArchiveWheelSelection()
     @State private var trusted = AXIsProcessTrusted()
     @State private var recording: Recording?
     @State private var modifierDown: ArchiveWheelTrigger?
@@ -15,25 +16,41 @@ struct ArchiveWheelSettings: View {
     @State private var invalidShortcut = false
 
     var body: some View {
-        Form {
-            Section(settings.tr("wheel.title")) {
-                shortcutRow("wheel.settings_shortcut", kind: .shortcut, keys: settings.wheelShortcut?.keycaps ?? []) {
-                    settings.wheelShortcut = nil
+        HStack(spacing: 24) {
+            ArchiveWheelView(title: "HiZip", available: Set(ArchiveWheelAction.allCases),
+                             selection: previewSelection, pick: { _ in }, cancel: {})
+                .scaleEffect(0.63)
+                .frame(width: 192, height: 192)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 12) {
+                SettingsGroup(title: settings.tr("settings.archiveWheel")) {
+                    SettingsRow {
+                        shortcutRow("wheel.settings_shortcut", kind: .shortcut, keys: settings.wheelShortcut?.keycaps ?? []) {
+                            settings.wheelShortcut = nil
+                        }
+                    }
+                    Divider()
+                    SettingsRow {
+                        shortcutRow("wheel.settings_double_tap", kind: .modifier, keys: modifierKeycaps) {
+                            settings.wheelTrigger = .off
+                        }
+                    }
                 }
-                shortcutRow("wheel.settings_double_tap", kind: .modifier, keys: modifierKeycaps) {
-                    settings.wheelTrigger = .off
-                }
-            }
-            if let recording {
-                Text(settings.tr(recordingHint(recording)))
-                    .foregroundStyle(.secondary)
-            } else if settings.hasWheelKeyboardTrigger && !trusted {
-                LabeledContent(settings.tr("wheel.permission_hint")) {
-                    Button(settings.tr("wheel.permission_button"), action: requestPermission)
+                if let recording {
+                    Text(settings.tr(recordingHint(recording)))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 10)
+                } else if settings.hasWheelKeyboardTrigger && !trusted {
+                    SettingsGroup {
+                        SettingsRow(title: settings.tr("wheel.permission_hint")) {
+                            Button(settings.tr("wheel.permission_button"), action: requestPermission)
+                        }
+                    }
                 }
             }
         }
-        .formStyle(.grouped)
         .onChange(of: settings.wheelTrigger) { refresh() }
         .onChange(of: settings.wheelShortcut) { refresh() }
         .onChange(of: scenePhase, initial: true) { _, phase in
@@ -56,7 +73,7 @@ struct ArchiveWheelSettings: View {
 
     private func shortcutRow(_ title: String, kind: Recording, keys: [String], clear: @escaping () -> Void) -> some View {
         HStack(spacing: 10) {
-            Text(settings.tr(title))
+            Text(settings.tr(title)).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             if recording == kind {
                 Text(settings.tr("wheel.recording")).foregroundStyle(.secondary)
@@ -72,6 +89,7 @@ struct ArchiveWheelSettings: View {
                             .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 5))
                     }
                 }
+                .fixedSize()
                 .accessibilityElement(children: .combine)
             }
             Button(settings.tr(recording == kind ? "common.cancel" : "wheel.change")) {

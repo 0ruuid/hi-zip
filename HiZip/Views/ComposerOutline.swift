@@ -16,7 +16,7 @@ struct ComposerOutline: NSViewRepresentable {
     var onNewFolder: (UUID?) -> Void
     var onAddFiles: (UUID?) -> Void
     var onSpace: () -> Bool
-    var onRename: (UUID) -> Void
+    var onRename: (UUID, String) -> Void
     var onRemove: (UUID) -> Void
     var makePromise: (UUID) -> NSFilePromiseProvider?
 
@@ -159,9 +159,12 @@ extension ComposerOutline {
         }
 
         func renameSelected() -> Bool {
-            guard let handlers, handlers.selection.count == 1, let id = handlers.selection.first else { return false }
-            handlers.onRename(id)
-            return true
+            guard let outlineView, outlineView.selectedRow >= 0,
+                  let id = uuid(from: outlineView.item(atRow: outlineView.selectedRow)),
+                  let node = node(for: id) else { return false }
+            return outlineView.beginRename(name: node.name, isFolder: node.acceptsChildren) { [weak self] name in
+                self?.handlers?.onRename(id, name)
+            }
         }
 
         func deleteSelected() -> Bool {
@@ -271,7 +274,7 @@ extension ComposerOutline {
                   let node = node(for: id) else { return nil }
             switch column {
             case "name":
-                let cell = outlineView.makeView(withIdentifier: .init("NameCell"), owner: nil) as? NSTableCellView ?? Self.makeNameCell()
+                let cell = WorkspaceNameCell.dequeue(in: outlineView)
                 cell.textField?.stringValue = node.name
                 cell.toolTip = node.name
                 if node.isFolder {
@@ -285,30 +288,6 @@ extension ComposerOutline {
             default:
                 return Self.makeTextCell(outlineView, identifier: "TimeCell", text: mtimeText(for: node), secondary: true)
             }
-        }
-
-        private static func makeNameCell() -> NSTableCellView {
-            let cell = NSTableCellView()
-            cell.identifier = .init("NameCell")
-            let imageView = NSImageView()
-            imageView.translatesAutoresizingMaskIntoConstraints = false
-            let textField = NSTextField(labelWithString: "")
-            textField.translatesAutoresizingMaskIntoConstraints = false
-            textField.lineBreakMode = .byTruncatingMiddle
-            cell.addSubview(imageView)
-            cell.addSubview(textField)
-            cell.imageView = imageView
-            cell.textField = textField
-            NSLayoutConstraint.activate([
-                imageView.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
-                imageView.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-                imageView.widthAnchor.constraint(equalToConstant: 16),
-                imageView.heightAnchor.constraint(equalToConstant: 16),
-                textField.leadingAnchor.constraint(equalTo: imageView.trailingAnchor, constant: 4),
-                textField.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor, constant: -2),
-                textField.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-            ])
-            return cell
         }
 
         private static func makeTextCell(_ outlineView: NSOutlineView, identifier: String, text: String, secondary: Bool) -> NSTableCellView {
@@ -403,7 +382,7 @@ extension ComposerOutline {
                 handlers.onNewFolder(folder)
             }, add: {
                 handlers.onAddFiles(folder)
-            }, rename: selected.count == 1 ? { handlers.onRename(selected[0]) } : nil,
+            }, rename: selected.count == 1 ? { [weak self] in _ = self?.renameSelected() } : nil,
                delete: selected.isEmpty ? nil : { [weak self] in self?.remove(selected) })
             return menu
         }

@@ -1,6 +1,5 @@
 import AppKit
 import SwiftUI
-import UserNotifications
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -12,10 +11,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         QuickActionServiceProvider.shared.defaultLaunch = (notification.userInfo?[NSApplication.launchIsDefaultUserInfoKey] as? Bool) ?? true
         ArchiveWheelShortcut.shared.configure()
+        NotificationCenter.default.addObserver(self, selector: #selector(windowWillClose), name: NSWindow.willCloseNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(windowDidBecomeKey), name: NSWindow.didBecomeKeyNotification, object: nil)
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
         ArchiveWheelShortcut.shared.configure()
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        showInDock(sender)
+        return true
+    }
+
+    @objc private func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window.styleMask.contains(.titled) else { return }
+        // AppKit posts willClose before the window leaves the screen.
+        DispatchQueue.main.async {
+            guard NSApp.activationPolicy() == .regular, AppSettings.shared.hasWheelKeyboardTrigger,
+                  !ArchiveWheelController.shared.isPresentingWorkspace,
+                  !NSApp.windows.contains(where: { $0.styleMask.contains(.titled) && ($0.isVisible || $0.isMiniaturized) }) else { return }
+            NSApp.setActivationPolicy(.accessory)
+        }
+    }
+
+    @objc private func windowDidBecomeKey(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window.styleMask.contains(.titled),
+              !(window is NSPanel) else { return }
+        showInDock(NSApp)
+    }
+
+    private func showInDock(_ application: NSApplication) {
+        if application.activationPolicy() == .accessory {
+            application.setActivationPolicy(.regular)
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -23,14 +52,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-private struct OpenArchiveActionKey: FocusedValueKey {
-    typealias Value = @MainActor () -> Void
+private struct ArchiveWorkspaceKey: FocusedValueKey {
+    typealias Value = AppState
 }
 
-extension FocusedValues {
-    var openArchiveAction: (@MainActor () -> Void)? {
-        get { self[OpenArchiveActionKey.self] }
-        set { self[OpenArchiveActionKey.self] = newValue }
+private extension FocusedValues {
+    var archiveWorkspace: AppState? {
+        get { self[ArchiveWorkspaceKey.self] }
+        set { self[ArchiveWorkspaceKey.self] = newValue }
     }
 }
 
@@ -44,15 +73,17 @@ private struct ArchiveWindowRoot: View {
                 if let wheelRequestID { ArchiveWheelController.shared.handle(wheelRequestID, in: state) }
             }
             .environment(state)
-            .focusedSceneValue(\.openArchiveAction) {
-                state.showImporter = true
-            }
+            .focusedSceneValue(\.archiveWorkspace, canStartArchive ? state : nil)
+    }
+
+    private var canStartArchive: Bool {
+        state.composer == nil && !state.isLoading && !state.isEditingArchive
     }
 }
 
 private struct ArchiveCommands: Commands {
     let settings: AppSettings
-    @FocusedValue(\.openArchiveAction) private var openArchive
+    @FocusedValue(\.archiveWorkspace) private var workspace
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
@@ -60,11 +91,15 @@ private struct ArchiveCommands: Commands {
         let openWindow = openWindow
         let _ = ArchiveWheelController.shared.openWorkspace = { openWindow(id: "archive-workspace", value: $0) }
         CommandGroup(replacing: .newItem) {
+            Button(settings.tr("welcome.new_archive")) { workspace?.newArchive() }
+                .keyboardShortcut("n")
+                .disabled(workspace == nil)
+
             Button(settings.tr("menu.open_archive")) {
-                openArchive?()
+                workspace?.showImporter = true
             }
             .keyboardShortcut("o")
-            .disabled(openArchive == nil)
+            .disabled(workspace == nil)
         }
     }
 }
@@ -77,7 +112,6 @@ struct HiZipApp: App {
 
     init() {
         Self.applyAppearance(AppSettings.shared.appearance)
-        UNUserNotificationCenter.current().delegate = NotificationManager.shared
         AppState.cleanStaleTempDirectories()
         let state = AppState()
         _quickActionState = State(wrappedValue: state)
@@ -93,7 +127,10 @@ struct HiZipApp: App {
                 .environment(settings)
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1100, height: 620)
+        .defaultSize(width: 1200, height: 760)
+        .onChange(of: settings.showTaskHUD) {
+            TaskHUD.shared.refreshVisibility()
+        }
         .onChange(of: settings.appearance) { _, appearance in
             Self.applyAppearance(appearance)
         }

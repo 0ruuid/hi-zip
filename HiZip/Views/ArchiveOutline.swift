@@ -19,8 +19,8 @@ private final class ArchiveRowView: NSTableRowView {
 
     override func drawSelection(in dirtyRect: NSRect) {
         let focused = isEmphasized && window?.isKeyWindow == true
-        NSColor.labelColor.withAlphaComponent(focused ? 0.14 : 0.08).setFill()
-        NSBezierPath(roundedRect: bounds.insetBy(dx: 0, dy: 1), xRadius: 5, yRadius: 5).fill()
+        (focused ? NSColor.controlAccentColor : .labelColor).withAlphaComponent(focused ? 0.18 : 0.08).setFill()
+        NSBezierPath(roundedRect: bounds.insetBy(dx: 0, dy: 1), xRadius: 7, yRadius: 7).fill()
     }
 }
 
@@ -28,7 +28,7 @@ private final class ArchiveRowView: NSTableRowView {
 func configureWorkspaceOutline(_ outlineView: NSOutlineView) {
     outlineView.headerView = NSTableHeaderView()
     outlineView.style = .inset
-    outlineView.rowHeight = 24
+    outlineView.rowHeight = 29
     outlineView.intercellSpacing.height = 0
     outlineView.backgroundColor = .clear
     outlineView.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
@@ -93,7 +93,6 @@ struct ArchiveOutline: NSViewRepresentable {
     var onNewFolder: (String?) -> Bool
     let editable: Bool
     var onEdit: (ArchiveEdit) -> Void
-    var onRename: (String) -> Void
     var onDelete: ([String]) -> Void
     var makePromise: (ArchiveItem) -> NSFilePromiseProvider?
 
@@ -307,7 +306,7 @@ extension ArchiveOutline {
                   let node = node(for: path) else { return nil }
             switch column {
             case "name":
-                let cell = outlineView.makeView(withIdentifier: .init("NameCell"), owner: nil) as? NSTableCellView ?? Self.makeNameCell()
+                let cell = WorkspaceNameCell.dequeue(in: outlineView)
                 if node.isEncrypted, let lock = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: AppSettings.shared.tr("archive.encrypted")) {
                     let attachment = NSTextAttachment()
                     attachment.image = lock
@@ -326,30 +325,6 @@ extension ArchiveOutline {
                 let text = node.mtime?.formatted(date: .abbreviated, time: .shortened) ?? "—"
                 return Self.makeTextCell(outlineView, identifier: "TimeCell", text: text, secondary: true)
             }
-        }
-
-        private static func makeNameCell() -> NSTableCellView {
-            let cell = NSTableCellView()
-            cell.identifier = .init("NameCell")
-            let imageView = NSImageView()
-            imageView.translatesAutoresizingMaskIntoConstraints = false
-            let textField = NSTextField(labelWithString: "")
-            textField.translatesAutoresizingMaskIntoConstraints = false
-            textField.lineBreakMode = .byTruncatingMiddle
-            cell.addSubview(imageView)
-            cell.addSubview(textField)
-            cell.imageView = imageView
-            cell.textField = textField
-            NSLayoutConstraint.activate([
-                imageView.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
-                imageView.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-                imageView.widthAnchor.constraint(equalToConstant: 16),
-                imageView.heightAnchor.constraint(equalToConstant: 16),
-                textField.leadingAnchor.constraint(equalTo: imageView.trailingAnchor, constant: 4),
-                textField.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor, constant: -2),
-                textField.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-            ])
-            return cell
         }
 
         private static func makeTextCell(_ outlineView: NSOutlineView, identifier: String, text: String, secondary: Bool) -> NSTableCellView {
@@ -445,7 +420,7 @@ extension ArchiveOutline {
                         self?.expandFolder(folder)
                         handlers.onEdit(.add(urls, into: folder))
                     }
-                }, rename: selected.count == 1 ? { handlers.onRename(selected[0]) } : nil,
+                }, rename: selected.count == 1 ? { [weak self] in _ = self?.renameSelected() } : nil,
                    delete: selected.isEmpty ? nil : { handlers.onDelete(selected) })
             }
             return menu.items.isEmpty ? nil : menu
@@ -473,10 +448,13 @@ extension ArchiveOutline {
         }
 
         func renameSelected() -> Bool {
-            guard let handlers, handlers.editable, handlers.selection.count == 1,
-                  let path = handlers.selection.first else { return false }
-            handlers.onRename(path)
-            return true
+            guard let outlineView, outlineView.selectedRow >= 0, handlers?.editable == true,
+                  let path = path(from: outlineView.item(atRow: outlineView.selectedRow)),
+                  let node = node(for: path) else { return false }
+            return outlineView.beginRename(name: node.name, isFolder: node.isDirectory) { [weak self] name in
+                guard let self, handlers?.editable == true, self.node(for: path) != nil else { return }
+                handlers?.onEdit(.rename(path, to: name))
+            }
         }
 
         func deleteSelected() -> Bool {

@@ -37,20 +37,6 @@ enum ArchiveEditPanels {
         return nil
     }
 
-    static func rename(_ path: String, action: (String) -> Void) {
-        let settings = AppSettings.shared
-        let alert = NSAlert()
-        alert.messageText = settings.tr("menu.rename")
-        alert.addButton(withTitle: settings.tr("common.ok"))
-        alert.addButton(withTitle: settings.tr("common.cancel"))
-        alert.informativeText = path
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
-        field.stringValue = ArchiveEditPlan.name(of: path)
-        alert.accessoryView = field
-        alert.window.initialFirstResponder = field
-        if alert.runModal() == .alertFirstButtonReturn { action(field.stringValue) }
-    }
-
     static func remove(_ paths: [String], from archiveName: String, action: () -> Void) {
         guard !paths.isEmpty else { return }
         let settings = AppSettings.shared

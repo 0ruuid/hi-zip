@@ -18,6 +18,8 @@ struct ArchiveDocument {
 }
 
 struct ExtractionTask: Identifiable {
+    enum Operation { case compress, extract }
+    let operation: Operation
     enum Status {
         case running
         case done(Int)
@@ -28,6 +30,11 @@ struct ExtractionTask: Identifiable {
     let destination: URL
     var status: Status
     var progress: Progress?
+
+    var isRunning: Bool {
+        if case .running = status { return true }
+        return false
+    }
 }
 
 struct ComposerNode: Identifiable, Hashable {
@@ -222,13 +229,12 @@ final class AppState {
             n += 1
         }
         let sources = urls.map { ArchiveSource(name: $0.lastPathComponent, url: $0) }
-        NotificationManager.shared.requestAuthorizationIfNeeded()
         let progress = Progress(totalUnitCount: max(urls.reduce(Int64(0)) { total, url in
             let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
             return total + (isDirectory ? diskSize(of: url) : Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0))
         }, 1))
-        let task = ExtractionTask(name: dest.lastPathComponent, destination: dest, status: .running, progress: progress)
-        tasks.insert(task, at: 0)
+        let task = ExtractionTask(operation: .compress, name: dest.lastPathComponent, destination: dest, status: .running, progress: progress)
+        startTask(task)
         Task {
             let scoped = accessURL.startAccessingSecurityScopedResource()
             defer { if scoped { accessURL.stopAccessingSecurityScopedResource() } }
@@ -239,23 +245,9 @@ final class AppState {
                 let count = try await archiveService.createArchive(from: sources, to: dest, progress: progress, compressionLevel: settings.compressionLevel.value, filter: settings.compressionFilter)
                 HiZipLogger.quickAction.notice("operation=compress status=success entries=\(count, privacy: .public)")
                 updateTask(task.id, status: .done(count))
-                guard settings.notifyOnCompletion else { return }
-                NotificationManager.shared.post(
-                    id: task.id.uuidString,
-                    title: settings.tr("notify.compress_done"),
-                    body: settings.tr("notify.compress_done_body", Int64(count), dest.lastPathComponent),
-                    destination: dest
-                )
             } catch {
                 HiZipLogger.failure(error, operation: "compress")
                 updateTask(task.id, status: .failed(error.localizedDescription))
-                guard settings.notifyOnCompletion else { return }
-                NotificationManager.shared.post(
-                    id: task.id.uuidString,
-                    title: settings.tr("notify.compress_failed"),
-                    body: "\(dest.lastPathComponent) · \(error.localizedDescription)",
-                    destination: dest
-                )
             }
         }
     }
@@ -753,10 +745,9 @@ final class AppState {
         let urls = composerSourceURLs(composer.items)
         self.composer = nil
         restoreArchivePreview()
-        NotificationManager.shared.requestAuthorizationIfNeeded()
         let progress = Progress(totalUnitCount: max(totalSize(of: composer.items), 1))
-        let task = ExtractionTask(name: dest.lastPathComponent, destination: dest, status: .running, progress: progress)
-        tasks.insert(task, at: 0)
+        let task = ExtractionTask(operation: .compress, name: dest.lastPathComponent, destination: dest, status: .running, progress: progress)
+        startTask(task)
         Task {
             defer { releaseComposerAccess() }
             let accessing = urls.map { ($0, $0.startAccessingSecurityScopedResource()) }
@@ -764,23 +755,9 @@ final class AppState {
             do {
                 let count = try await archiveService.createArchive(from: sources, to: dest, progress: progress, password: password, compressionLevel: AppSettings.shared.compressionLevel.value, filter: AppSettings.shared.compressionFilter)
                 updateTask(task.id, status: .done(count))
-                guard AppSettings.shared.notifyOnCompletion else { return }
-                NotificationManager.shared.post(
-                    id: task.id.uuidString,
-                    title: AppSettings.shared.tr("notify.compress_done"),
-                    body: AppSettings.shared.tr("notify.compress_done_body", Int64(count), dest.lastPathComponent),
-                    destination: dest
-                )
             } catch {
                 HiZipLogger.failure(error, operation: "compress")
                 updateTask(task.id, status: .failed(error.localizedDescription))
-                guard AppSettings.shared.notifyOnCompletion else { return }
-                NotificationManager.shared.post(
-                    id: task.id.uuidString,
-                    title: AppSettings.shared.tr("notify.compress_failed"),
-                    body: "\(dest.lastPathComponent) · \(error.localizedDescription)",
-                    destination: dest
-                )
             }
         }
     }
@@ -863,9 +840,8 @@ final class AppState {
         let outputDestination = extractionDestination(in: dest, paths: extractionPaths)
         let appConflicts = applicationConflicts(paths: extractionPaths, destination: outputDestination)
         guard let replacements = confirmReplacingApplications(appConflicts) else { return nil }
-        NotificationManager.shared.requestAuthorizationIfNeeded()
-        let task = ExtractionTask(name: doc.url.lastPathComponent, destination: outputDestination, status: .running, progress: Progress(totalUnitCount: extractTotal(paths: extractionPaths)))
-        tasks.insert(task, at: 0)
+        let task = ExtractionTask(operation: .extract, name: doc.url.lastPathComponent, destination: outputDestination, status: .running, progress: Progress(totalUnitCount: extractTotal(paths: extractionPaths)))
+        startTask(task)
         let progress = task.progress
         let extractionTask = Task { @MainActor in
             let scoped = accessURL?.startAccessingSecurityScopedResource() ?? false
@@ -880,25 +856,12 @@ final class AppState {
                 if AppSettings.shared.revealAfterExtract {
                     NSWorkspace.shared.activateFileViewerSelecting([outputDestination])
                 }
-                guard AppSettings.shared.notifyOnCompletion else { return }
-                NotificationManager.shared.post(
-                    id: task.id.uuidString,
-                    title: AppSettings.shared.tr("notify.extract_done"),
-                    body: AppSettings.shared.tr("notify.extract_done_body", task.name, Int64(count), outputDestination.lastPathComponent),
-                    destination: outputDestination
-                )
             } catch HiZipError.cancelled {
                 tasks.removeAll { $0.id == task.id }
+                TaskHUD.shared.cancel(task.id)
             } catch {
                 HiZipLogger.failure(error, operation: "extract")
                 updateTask(task.id, status: .failed(error.localizedDescription))
-                guard AppSettings.shared.notifyOnCompletion else { return }
-                NotificationManager.shared.post(
-                    id: task.id.uuidString,
-                    title: AppSettings.shared.tr("notify.extract_failed"),
-                    body: "\(task.name) · \(error.localizedDescription)",
-                    destination: outputDestination
-                )
             }
         }
         return extractionTask
@@ -906,32 +869,14 @@ final class AppState {
 
     @MainActor
     func extractWithPanel(paths: [String]? = nil) {
-        guard let dest = selectExtractionFolder() else { return }
-        extract(to: dest, paths: paths)
-    }
-
-    @MainActor
-    func extractArchivesWithPanel(_ urls: [URL]) {
-        guard let first = urls.first,
-              let dest = selectExtractionFolder(startingAt: first.deletingLastPathComponent()) else { return }
-        Task { @MainActor in
-            for url in urls {
-                await load(url: url, extractInto: dest)
-                if errorMessage != nil { break }
-            }
-        }
-    }
-
-    @MainActor
-    private func selectExtractionFolder(startingAt directory: URL? = nil) -> URL? {
         let panel = NSOpenPanel()
-        panel.directoryURL = directory
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.prompt = AppSettings.shared.tr("extract.panel_prompt")
         panel.message = AppSettings.shared.tr("extract.panel_message")
-        return panel.runModal() == .OK ? panel.url : nil
+        guard panel.runModal() == .OK, let dest = panel.url else { return }
+        extract(to: dest, paths: paths)
     }
 
     private func extractTotal(paths: [String]?) -> Int64 {
@@ -942,16 +887,24 @@ final class AppState {
         return max(total, 1)
     }
 
+    @MainActor
+    private func startTask(_ task: ExtractionTask) {
+        tasks.insert(task, at: 0)
+        TaskHUD.shared.start(task)
+    }
+
+    @MainActor
     private func updateTask(_ id: ExtractionTask.ID, status: ExtractionTask.Status) {
         guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
         tasks[index].status = status
-        if case .done = status {
-            Task {
-                try? await Task.sleep(for: .seconds(3))
-                guard let current = tasks.firstIndex(where: { $0.id == id }),
-                      case .done = tasks[current].status else { return }
-                tasks.remove(at: current)
-            }
+        // Keep results available in this window without retaining completed progress trees.
+        tasks[index].progress = nil
+        TaskHUD.shared.finish(tasks[index])
+        var finished = 0
+        tasks.removeAll { task in
+            guard !task.isRunning else { return false }
+            finished += 1
+            return finished > 20
         }
     }
 

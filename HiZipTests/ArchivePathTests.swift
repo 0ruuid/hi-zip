@@ -31,4 +31,15 @@ final class ArchivePathTests: XCTestCase {
         )
         XCTAssertEqual(ArchivePath.topLevelComponent(of: "HiZip/README.md"), "HiZip")
     }
+
+    func testInlineRenameSelectsOnlyTheFilenameStem() {
+        for (name, folder, expected) in [
+            ("Autumn.txt", false, "Autumn"), ("Design.v2", true, "Design.v2"),
+            (".gitignore", false, ".gitignore"), ("README", false, "README"),
+            ("📷 旅行.照片.jpg", false, "📷 旅行.照片")
+        ] {
+            let range = WorkspaceNameCell.selectionRange(for: name, isFolder: folder)
+            XCTAssertEqual((name as NSString).substring(with: range), expected)
+        }
+    }
 }

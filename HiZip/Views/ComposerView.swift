@@ -8,6 +8,7 @@ struct ComposerView: View {
     @State private var selection = Set<UUID>()
     @State private var expandRequest: ComposerOutline.ExpandRequest?
     @State private var showPasswordField = false
+    @FocusState private var passwordFocused: Bool
 
     private var selectedFolder: UUID? {
         guard selection.count == 1, let id = selection.first,
@@ -29,34 +30,6 @@ struct ComposerView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: "shippingbox")
-                    .font(.title2)
-                    .foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(settings.tr("composer.title"))
-                        .font(.headline)
-                    let destination = settings.tr("composer.save_to", composer.destination.deletingLastPathComponent().path(percentEncoded: false))
-                    Text(destination)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(destination)
-                }
-                Spacer(minLength: 0)
-                if composer.password != nil {
-                    Label(settings.tr("archive.encrypted"), systemImage: "lock.fill")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-
-
-            Divider()
-
             ComposerOutline(
                 items: composer.items,
                 selection: $selection,
@@ -78,11 +51,7 @@ struct ComposerView: View {
                     addFiles(into: folder)
                 },
                 onSpace: state.previewWithSpace,
-                onRename: { id in
-                    if let node = findNode(id, in: composer.items) {
-                        rename(node)
-                    }
-                },
+                onRename: { state.renameComposerNode($0, to: $1) },
                 onRemove: { state.removeComposerNode($0) },
                 makePromise: { id in
                     guard let node = findNode(id, in: composer.items) else { return nil }
@@ -93,17 +62,12 @@ struct ComposerView: View {
             .overlay {
                 if composer.items.isEmpty {
                     VStack(spacing: 12) {
-                        Image(systemName: "arrow.down.doc")
-                            .font(.system(size: 36, weight: .light))
-                            .frame(width: 68, height: 68)
-                            .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16))
+                        Image(systemName: "tray.and.arrow.down")
+                            .font(.system(size: 32, weight: .light))
                             .foregroundStyle(.secondary)
                             .accessibilityHidden(true)
                         Text(settings.tr("composer.drop_hint"))
                             .font(.headline)
-                        Text(settings.tr("composer.drop_hint2"))
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .allowsHitTesting(false)
@@ -126,11 +90,16 @@ struct ComposerView: View {
                     set: { state.setComposerPassword($0) }
                 ))
                 .textFieldStyle(.roundedBorder)
+                .focused($passwordFocused)
+                .onAppear { passwordFocused = true }
                 .frame(maxWidth: 260)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
             }
+        }
+        .onChange(of: currentFormat) {
+            if !currentFormat.supportsEncryption { showPasswordField = false }
         }
         .onChange(of: selection) {
             updatePreviewFromSelection()
@@ -146,7 +115,7 @@ struct ComposerView: View {
             Spacer(minLength: 4)
             if !compact {
                 Text(selectedFolder != nil ? settings.tr("composer.add_to_selected") : settings.tr("composer.item_count", Int64(composer.items.count)))
-                    .font(.caption)
+                    .font(.callout)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .fixedSize()
@@ -217,8 +186,8 @@ struct ComposerView: View {
                 }
                 .font(.system(size: 12))
                 .padding(.horizontal, 10)
-                .frame(height: 28)
-                .background(.primary.opacity(0.065), in: Capsule())
+                .frame(height: 30)
+                .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 9))
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -226,7 +195,7 @@ struct ComposerView: View {
             .accessibilityValue(currentFormat.displayName)
 
             Button(settings.tr("composer.compress"), action: state.compressComposer)
-                .buttonStyle(ArchiveChromeButtonStyle(emphasized: true))
+                .buttonStyle(ArchiveChromeButtonStyle(primary: true))
                 .disabled(composer.items.isEmpty)
                 .keyboardShortcut(.return, modifiers: .command)
         }
@@ -241,10 +210,6 @@ struct ComposerView: View {
             state.previewURL = nil
         }
         QuickLookPanelController.shared.update(url: state.previewURL)
-    }
-
-    private func rename(_ node: ComposerNode) {
-        ArchiveEditPanels.rename(node.name) { state.renameComposerNode(node.id, to: $0) }
     }
 
     private func newFolder(into folder: UUID?) {

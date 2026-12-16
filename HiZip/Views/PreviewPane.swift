@@ -21,23 +21,27 @@ struct QuickLookView: NSViewRepresentable {
 
 // A fixed-size preview slides out without recreating the outline beside it.
 struct WorkspacePanes<Content: View, Preview: View>: View {
+    @Environment(\.colorScheme) private var scheme
     let showPreview: Bool
     @ViewBuilder let content: () -> Content
     @ViewBuilder let preview: () -> Preview
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         HStack(spacing: 0) {
             content()
-            HStack(spacing: 0) {
-                Divider()
-                preview()
-            }
-            .frame(width: 252)
-            .frame(width: showPreview ? 252 : 0, alignment: .leading)
-            .clipped()
-            .allowsHitTesting(showPreview)
-            .accessibilityHidden(!showPreview)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(scheme == .dark ? Color(white: 0.14) : .white)
+                .clipShape(shape)
+                .overlay { shape.strokeBorder(.primary.opacity(0.08)).allowsHitTesting(false) }
+            preview()
+                .frame(width: 252)
+                .frame(width: showPreview ? 252 : 0, alignment: .leading)
+                .clipped()
+                .allowsHitTesting(showPreview)
+                .accessibilityHidden(!showPreview)
         }
+        .padding([.horizontal, .bottom], 9)
     }
 }
 
@@ -49,9 +53,6 @@ struct PreviewPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(settings.tr("browser.preview"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
             if let title {
                 Text((title as NSString).lastPathComponent)
                     .font(.callout.weight(.semibold))
@@ -77,9 +78,14 @@ struct PreviewPane: View {
             } else if let url = state.previewURL {
                 QuickLookView(url: url)
             } else {
-                Text(settings.tr("preview.placeholder"))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 10) {
+                    Image(systemName: "doc.text.magnifyingglass")
+                        .font(.system(size: 29, weight: .light))
+                        .accessibilityHidden(true)
+                    Text(settings.tr("preview.placeholder")).font(.callout)
+                }
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
     }
